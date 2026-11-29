@@ -4,10 +4,12 @@ Run before first real staging test session.
 
 ## Authentication
 
-Staging WP Admin credentials: Canonical Secret Entry "Dreampoint B2B —
-Staging — WordPress Admin" in KeePassXC (`~/.claude/docs/server-runbook.md`
-§ Secrets). Never ask for these credentials in chat if the entry is
-available — open it locally, log in directly.
+Staging WP Admin credentials: KeePassXC entry `WP Admin |
+dreampoint.b2b.uncledev.cloud | admin` (registry:
+`~/.claude/docs/password-manager.md`). Log in through `/my-account/` first,
+then `/wp-admin/`. Never ask for these credentials in chat — Claude logs in
+via native KeePassXC-Browser autofill for authorized tasks (rules in
+`~/.claude/docs/password-manager.md` § 8); the owner only unlocks the database.
 
 ## DB Snapshot
 

@@ -351,7 +351,7 @@ Replaces the scattered question lists for status tracking; the older matrices (`
 | A7 / F3 | ~~order-number format~~ RESOLVED 2026-11-27 (native numbering retained, ADR-050); VAT-number / contact-person source resolved 2026-11-25 | none | roadmap | no | closed |
 | E14 | scope A vs B, signed vs unsigned, Appendix 1 maintenance, who uploads / replaces, needed for launch | none | `IZJAVA...docx`; client e-mail (verified) | unknown | questions below, after owner review |
 | E13 | client approval of the reused dream-point.hr texts / images; higher-resolution hero assets; a dedicated Outdoor feature image; curated Istaknuti proizvodi (Lifestyle) | E13 closed 2026-11-24 with the current staging content | owner | no (content follow-up, not an implementation defect) | DreamPoint provides and approves (ADR-041) |
-| A5 | purchase / delivery of Reserved Stock Pro | none | ADR-007 | yes | unchanged |
+| A5 | purchase / delivery of Reserved Stock Pro | none | ADR-007 | yes | 2026-11-29 owner decision: buy Reserved Stock Pro ONLY (no bundle, no Checkout Countdown Pro) - ADR-007 supplement; actual purchase pending owner confirmation; not purchased / installed / implemented / verified |
 | X15, X8 | newsletter / legal / homepage content | none | roadmap | no | unchanged |
 
 **2. Awaiting APROS / ZGData answers or data**

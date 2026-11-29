@@ -424,6 +424,26 @@ AP-10 (kada Apros interno rezervira stanje na svojoj strani — checkout vs. ERP
 
 ---
 
+## ADR-007 Supplement - Puri.io purchasing decision (2026-11-29, owner decision; documentation only, nothing purchased or implemented)
+
+**Decision (owner, 2026-11-29):** purchase **Reserved Stock Pro only**. Do NOT purchase the Puri.io bundle. Do NOT purchase or install Checkout Countdown Pro. No additional Puri.io plugin is justified by the documented DreamPoint B2B requirements. The actual purchase remains PENDING until the owner explicitly confirms it. A5 is NOT purchased, NOT installed, NOT implemented and NOT verified.
+
+**Basis (read-only assessment, 2026-11-29):**
+- Reviewed Black Friday prices (USD, annual, 1 site; the vendor pages do not label which figure is the promo price, the lower figure is inferred from "Save 20%"): Reserved Stock Pro $119 (list $149); single-site bundle $199 (list $249); Checkout Countdown Pro $47 (list $59). Avoided additional first-year cost of the bundle: **$80**. Promo end date not stated.
+- **Unverified:** renewal pricing (and whether the promo is first-year only), staging/development licensing allowance, refund conditions (a 14-day money-back guarantee is stated without conditions). No three-year comparison is possible.
+- The bundle currently lists 16 entries (the Black Friday mega-menu lists only 14; the page does not explain the difference). No bundle plugin other than Reserved Stock Pro maps to a documented requirement: MOQ / multipack are excluded (A6, 2026-11-24); variations (C2-4), variation gallery (C6), bulk cart removal (E7 A/B, ADR-044) and binary stock display (ADR-016) are already implemented; stock comes from the APROS sync. **No development savings from additional bundle plugins are demonstrated.**
+- **Checkout Countdown Pro = NOT REQUIRED.** Per vendor documentation it keeps its timer in browser LocalStorage, has no documented integration with Reserved Stock Pro (the vendor only suggests matching the minutes manually and states it "does not affect stock levels by itself"), its Pro option "Restart timer when a product is added to cart" contradicts the A5 fixed-expiry recommendation, its cart emptying is documented as client-side and only effective while the customer is on the site, and WooCommerce Blocks / Store API support is not documented. It would create a second, independent timer state, which this ADR forbids. Reserved Stock Pro provides its own built-in countdown (`[rsp_countdown]`, filters `rsp_countdown_options`, `rsp_default_countdown_css`, `rsp_default_countdown_location`) and documents Cart/Checkout block support from 1.4.4.
+- **Reserved Stock Pro remains the single authoritative source of reservation expiry.**
+- The documented filter `reserved_stock_pro_keep_expiration` is a **candidate** for implementing the required fixed reservation expiry (no reset when a product is added). Actual fixed-expiry behaviour remains subject to post-installation verification.
+- Documentation gap noted: the public developer documentation names no function that returns the current customer's reservation expiry (`rsp_get_stock_amounts()` returns stock counts and status only), so the absolute-expiry presentation ("Vrijedi do HH:MM") still requires a verified derivation after installation.
+- The original client DOCX documents were NOT independently reread during this assessment; the conclusions rest on existing project documentation that references those sources (ADR-007, `docs/active/master-roadmap.md` A5/A6, `docs/project-status-matrix.md`). Vendor pages were read from the public site (puri.io) on 2026-11-29.
+
+**All earlier ADR-007 post-purchase verification requirements remain in force, unchanged:** Quick Order integration (chunked `/cart/sync` and "extend on add"), expiration and release, State 4 re-reservation, State 2 warning threshold, State 3 processing state, absolute-expiry presentation, and LiteSpeed / Redis cache compatibility (`rsp_enable_page_cache_plugin_integrations`, `reserved_stock_pro_disable_object_cache`). Normal post-purchase verification is not a reason to buy additional plugins in advance.
+
+**Boundaries:** known approved partial remaining estimate unchanged at 31 h; X4 activation state unchanged (inert); staging checkpoint unchanged; no code, database, staging or vendor/client/APROS contact in this session.
+
+---
+
 ## ADR-008 — TEST Apros ERP pristup uspostavljen; Read-Only nalazi implementacije
 
 **Datum:** 2026-09-21

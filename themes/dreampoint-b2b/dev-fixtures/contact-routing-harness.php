@@ -164,6 +164,12 @@ $add = static function ( array $r, bool $pass, string $expect ) use ( &$results 
     $results[]   = $r;
 };
 
+// Reply-To helpers (A10 follow-up D5): header count / value / trusted value of an account.
+$reply_count = static function ( string $h ): int { return (int) preg_match_all( '/^reply-to:/im', $h ); };
+$reply_val   = static function ( string $h ): string { return preg_match( '/^reply-to:\s*(.+)$/im', $h, $m ) ? trim( $m[1] ) : ''; };
+$reply_of    = static function ( int $uid ): string { $u = get_userdata( $uid ); return $u ? (string) $u->user_email : ''; };
+$from_of     = static function ( string $h ): string { return preg_match( '/^from:\s*(.+)$/im', $h, $m ) ? trim( $m[1] ) : ''; };
+
 // 1. Partner with a valid representative -> that representative only
 $cookie = $login_cookie( $with_rep_id );
 $r = $run( '1 partner + valid representative', array( 'cookie' => $cookie ) );
@@ -178,7 +184,7 @@ add_filter( 'get_post_metadata', $f1b = static function ( $v, $oid, $key ) use (
 }, 10, 3 );
 $r = $run( '1b partner + representative with a distinct address', array( 'cookie' => $cookie ) );
 remove_filter( 'get_post_metadata', $f1b, 10 );
-$add( $r, 'mail_sent' === $r['cf7'] && 1 === $r['mail_count'] && array( 'rep.harness@example.test' ) === $r['to_raw'] && ! $r['extra_rcp'] && ! preg_match( '/^reply-to:/im', $r['headers'] ), 'to = ONLY rep.harness@example.test (no Cc / Bcc / extra To / Reply-To header; From is the CF7 sender, not a recipient)' );
+$add( $r, 'mail_sent' === $r['cf7'] && 1 === $r['mail_count'] && array( 'rep.harness@example.test' ) === $r['to_raw'] && ! $r['extra_rcp'] && 1 === $reply_count( $r['headers'] ) && $reply_of( $with_rep_id ) === $reply_val( $r['headers'] ), 'to = ONLY rep.harness@example.test (no Cc / Bcc / extra To; exactly one Reply-To = the partner account e-mail; From is the CF7 sender, not a recipient)' );
 
 // 2. Partner without an assignment -> fallback
 $r = $run( '2 partner without assignment', array( 'cookie' => $login_cookie( $without_id ) ) );
@@ -266,6 +272,50 @@ $add( $r, 'mail_sent' === $r['cf7'] && array( $fallback ) === $r['to_raw'] && ! 
 add_filter( 'dreampoint_b2b_contact_fallback_email', $f9 = static function () { return 'not-valid'; } );
 $r = $run( '9 fallback misconfigured (partner without assignment)', array( 'cookie' => $login_cookie( $without_id ) ) );
 remove_filter( 'dreampoint_b2b_contact_fallback_email', $f9 );
+$add( $r, 'aborted' === $r['cf7'] && 0 === $r['mail_count'], 'aborted, no mail' );
+
+// 11. Reply-To (D5 completion): trusted account e-mail only, exactly one header, never from the request or the template
+$r = $run( '11a partner with representative: one Reply-To = account e-mail', array( 'cookie' => $cookie ) );
+$add( $r, 'mail_sent' === $r['cf7'] && array( $rep_email ) === $r['to_raw'] && 1 === $reply_count( $r['headers'] ) && $reply_of( $with_rep_id ) === $reply_val( $r['headers'] ) && ! $r['extra_rcp'], 'Reply-To = partner account e-mail, recipient unchanged' );
+$from_1 = $from_of( $r['headers'] );
+$r = $run( '11b partner without assignment (fallback): one Reply-To', array( 'cookie' => $login_cookie( $without_id ) ) );
+$add( $r, 'mail_sent' === $r['cf7'] && array( $fallback ) === $r['to_raw'] && 1 === $reply_count( $r['headers'] ) && $reply_of( $without_id ) === $reply_val( $r['headers'] ), 'fallback recipient unchanged, Reply-To = account e-mail' );
+$from_2 = $from_of( $r['headers'] );
+$add( array( 'label' => '11c From header identical across routes and not the Reply-To', 'http' => 200, 'cf7' => 'n/a', 'mail_count' => 0, 'to' => array() ), $from_1 === $from_2 && '' !== $from_1 && preg_match( '/<?([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+)>?$/', $from_1, $fm ) && false !== stripos( (string) ( (array) $form->prop( 'mail' ) )['sender'], $fm[1] ), 'From identical on every route and equal to the CF7 sender (not derived from the account)' );
+// frontend-submitted e-mail / reply-to fields can never become the Reply-To
+$r = $run( '11d submitted your-email / reply-to fields ignored', array( 'cookie' => $cookie, 'post_override' => array( 'your-email' => 'evil@example.com', 'reply-to' => 'evil@example.com', 'email' => 'evil@example.com', '_wpcf7_reply_to' => 'evil@example.com' ) ) );
+$add( $r, 'mail_sent' === $r['cf7'] && 1 === $reply_count( $r['headers'] ) && $reply_of( $with_rep_id ) === $reply_val( $r['headers'] ) && false === stripos( $r['headers'], 'evil' ), 'Reply-To still the account e-mail' );
+// stored template with its own (untrusted) Reply-To / recipient headers: removed, then exactly one trusted Reply-To
+add_filter( 'wpcf7_mail_components', $f11e = static function ( $c ) { $c['additional_headers'] = "Reply-To: evil@example.com
+reply-to: evil2@example.com
+Bcc: evil@example.com
+Cc: evil@example.com
+X-Harness: keep"; return $c; }, 10, 1 );
+$r = $run( '11e template Reply-To/Cc/Bcc removed, one trusted Reply-To', array( 'cookie' => $cookie ) );
+remove_filter( 'wpcf7_mail_components', $f11e, 10 );
+$add( $r, 'mail_sent' === $r['cf7'] && 1 === $reply_count( $r['headers'] ) && $reply_of( $with_rep_id ) === $reply_val( $r['headers'] ) && false === stripos( $r['headers'], 'evil' ) && ! $r['extra_rcp'] && false !== strpos( $r['headers'], 'X-Harness: keep' ), 'untrusted headers gone, harmless header kept, one trusted Reply-To' );
+// invalid / missing / injected account e-mail: no Reply-To, mail still routed as before
+$uobj = get_userdata( $with_rep_id )->data;
+foreach ( array(
+    '11f invalid account e-mail'                       => 'not-an-email',
+    '11g empty account e-mail'                         => '',
+    '11h CR/LF injection in account e-mail (Bcc)'      => "a@b.hr
+Bcc: evil@example.com",
+    '11i LF injection in account e-mail'               => "a@b.hr
+Cc: evil@example.com",
+    '11j trailing CR in account e-mail'                => "a@b.hr",
+    '11k NUL in account e-mail'                        => "a@b.hr\0",
+) as $lbl => $bad ) {
+    $fake = clone $uobj; $fake->user_email = $bad;
+    wp_cache_set( $with_rep_id, $fake, 'users' );
+    $r = $run( $lbl . ' -> no Reply-To', array( 'cookie' => $cookie ) );
+    wp_cache_delete( $with_rep_id, 'users' );
+    $add( $r, 'mail_sent' === $r['cf7'] && array( $rep_email ) === $r['to_raw'] && 0 === $reply_count( $r['headers'] ) && ! $r['extra_rcp'] && false === stripos( $r['headers'], 'evil' ), 'no Reply-To, routing unchanged, no injected header' );
+}
+// helper directly (also covers an unknown user)
+$add( array( 'label' => '11l helper: unknown user -> empty', 'http' => 200, 'cf7' => 'n/a', 'mail_count' => 0, 'to' => array() ), '' === dreampoint_b2b_contact_reply_to_address( 999999 ), 'empty' );
+// guests / invalid auth still rejected (no Reply-To possible without mail)
+$r = $run( '11m guest still aborted, no mail', array() );
 $add( $r, 'aborted' === $r['cf7'] && 0 === $r['mail_count'], 'aborted, no mail' );
 
 // 10. Other CF7 forms / routes are untouched by the gate (route of a non-existent form id is NOT handled by the gate)

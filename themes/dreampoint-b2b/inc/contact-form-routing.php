@@ -275,11 +275,44 @@ function dreampoint_b2b_contact_mail_components( $components, $form ) {
             $kept[] = $line;
         }
     }
+    // Reply-To: exactly one TRUSTED header, added after the sanitisation above (every stored / submitted Reply-To has
+    // been dropped). Value = the validated account e-mail of the authenticated partner, never a form field. Missing or
+    // invalid account e-mail: no Reply-To (previous behaviour).
+    if ( $user_id && '' !== $route['email'] ) {
+        $reply_to = dreampoint_b2b_contact_reply_to_address( $user_id );
+        if ( '' !== $reply_to ) {
+            $kept[] = 'Reply-To: ' . $reply_to;
+        }
+    }
+
     $components['additional_headers'] = implode( "\n", $kept );
 
     return $components;
 }
 add_filter( 'wpcf7_mail_components', 'dreampoint_b2b_contact_mail_components', 20, 2 );
+
+/**
+ * Trusted Reply-To address: the authenticated account's own e-mail, or '' when it is missing / invalid.
+ * CR, LF and NUL are rejected on the raw value (header injection), then the address must survive sanitize_email()
+ * unchanged and pass is_email(). A bare address is used (no display name).
+ *
+ * @param int $user_id Validated partner user id.
+ */
+function dreampoint_b2b_contact_reply_to_address( int $user_id ): string {
+    $user = get_userdata( $user_id );
+    if ( ! $user ) {
+        return '';
+    }
+
+    $email = (string) $user->user_email;
+    if ( '' === $email || preg_match( '/[\r\n\0]/', $email ) ) {
+        return '';
+    }
+
+    $clean = sanitize_email( $email );
+
+    return ( $clean === $email && is_email( $clean ) ) ? $clean : '';
+}
 
 /**
  * Server-side mail tags for the Contact form body: [dp_partner_name] [dp_partner_company] [dp_partner_email]

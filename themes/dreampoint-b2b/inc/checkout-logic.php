@@ -135,13 +135,15 @@ function dreampoint_b2b_is_unhooked_checkout_write_context(): bool {
 
 add_action(
 	'woocommerce_before_customer_object_save',
-	static function ( $customer ): void {
+	static function ( $customer, $data_store = null ): void {
 		if ( dreampoint_b2b_is_unhooked_checkout_write_context() ) {
 			dreampoint_b2b_restore_billing_master( $customer );
+			// A10: keep a saved alternative shipping address (after the billing restore; persistent store only).
+			dreampoint_b2b_preserve_saved_shipping( $customer, $data_store );
 		}
 	},
 	10,
-	1
+	2
 );
 
 /**

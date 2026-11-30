@@ -327,6 +327,166 @@ function dreampoint_b2b_restore_billing_master( $customer ): void {
     }
 }
 
+// ----------------------------------------------------------------------------
+// Saved alternative shipping address: checkout persistence guard (A10, owner-approved 2026-11-30).
+// WooCommerce Store API checkout ends with sync_customer_data_with_order(), which rebuilds the persistent
+// customer from the ORDER and so overwrote a saved alternative shipping address whenever the order shipped to
+// billing (use-billing checkbox) or was a local pickup. See figma-alignment / A10 RCA.
+// ----------------------------------------------------------------------------
+
+/** Shipping props that are preserved or restored together (never a partial set). */
+function dreampoint_b2b_shipping_preserve_fields(): array {
+    return array( 'first_name', 'last_name', 'company', 'address_1', 'address_2', 'city', 'state', 'postcode', 'country', 'phone' );
+}
+
+/** Conservative normalisation: trimmed, whitespace collapsed, case-folded. No fuzzy matching. */
+function dreampoint_b2b_normalize_address_part( string $value ): string {
+    return mb_strtolower( trim( (string) preg_replace( '/\s+/u', ' ', $value ) ) );
+}
+
+/**
+ * Physical address equality: address_1, address_2, city, postcode (spaces ignored), country; state only when
+ * populated on both sides (Blocks fills it in on its own). Names, company and phone are NOT part of the address.
+ *
+ * @param array<string,string> $a Keys without prefix (address_1, city, ...).
+ * @param array<string,string> $b Same shape.
+ */
+function dreampoint_b2b_physical_addresses_equal( array $a, array $b ): bool {
+    foreach ( array( 'address_1', 'address_2', 'city', 'country' ) as $key ) {
+        if ( dreampoint_b2b_normalize_address_part( (string) ( $a[ $key ] ?? '' ) ) !== dreampoint_b2b_normalize_address_part( (string) ( $b[ $key ] ?? '' ) ) ) {
+            return false;
+        }
+    }
+
+    $post_a = str_replace( ' ', '', dreampoint_b2b_normalize_address_part( (string) ( $a['postcode'] ?? '' ) ) );
+    $post_b = str_replace( ' ', '', dreampoint_b2b_normalize_address_part( (string) ( $b['postcode'] ?? '' ) ) );
+    if ( $post_a !== $post_b ) {
+        return false;
+    }
+
+    $state_a = dreampoint_b2b_normalize_address_part( (string) ( $a['state'] ?? '' ) );
+    $state_b = dreampoint_b2b_normalize_address_part( (string) ( $b['state'] ?? '' ) );
+
+    return '' === $state_a || '' === $state_b || $state_a === $state_b;
+}
+
+/** Stored (user meta) address of one type, keyed without the prefix. Read at call time, never cached. */
+function dreampoint_b2b_stored_address( int $user_id, string $type ): array {
+    $address = array();
+    foreach ( dreampoint_b2b_shipping_preserve_fields() as $field ) {
+        $address[ $field ] = (string) get_user_meta( $user_id, $type . '_' . $field, true );
+    }
+
+    return $address;
+}
+
+/**
+ * True only when the current Store API request is the checkout POST of an order that is a local pickup.
+ * Uses the WooCommerce draft order of the session and WooCommerce's own classification (all shipping lines are
+ * local pickup methods, see StoreApi OrderController). Anything unclear returns false, so the caller falls back to
+ * the billing-equivalence rule. Not used for POST /checkout/{order_id} (existing-order payment): the session draft
+ * order is unrelated there.
+ */
+function dreampoint_b2b_checkout_is_local_pickup( int $user_id ): bool {
+    if ( ! function_exists( 'WC' ) || ! WC() || ! WC()->session ) {
+        return false;
+    }
+
+    // Exact route of the checkout POST (no order id segment).
+    $route = isset( $GLOBALS['wp']->query_vars['rest_route'] ) ? untrailingslashit( (string) $GLOBALS['wp']->query_vars['rest_route'] ) : '';
+    if ( '/wc/store/v1/checkout' !== $route ) {
+        return false;
+    }
+
+    $draft_id = (int) WC()->session->get( 'store_api_draft_order', 0 );
+    $order    = $draft_id > 0 ? wc_get_order( $draft_id ) : false;
+    // A foreign, stale or finalised order is never trusted: must be this customer's checkout draft.
+    if ( ! $order instanceof WC_Order || 'checkout-draft' !== $order->get_status() || (int) $order->get_customer_id() !== $user_id ) {
+        return false;
+    }
+
+    $lines = $order->get_shipping_methods();
+    if ( empty( $lines ) ) {
+        return false; // no shipping line is never pickup
+    }
+
+    $filtered = apply_filters( 'woocommerce_local_pickup_methods', array( 'legacy_local_pickup', 'local_pickup' ) );
+    $ids      = is_array( $filtered ) ? $filtered : array();
+    if ( class_exists( '\Automattic\WooCommerce\StoreApi\Utilities\LocalPickupUtils' ) ) {
+        $ids = array_merge( $ids, \Automattic\WooCommerce\StoreApi\Utilities\LocalPickupUtils::get_local_pickup_method_ids() );
+    }
+    $ids = array_filter( array_unique( $ids ), 'is_string' );
+
+    foreach ( $lines as $line ) {
+        if ( ! in_array( $line->get_method_id(), $ids, true ) ) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Keep the saved alternative shipping address when the checkout would overwrite it with a billing copy.
+ * Runs on the UNSAVED persistent customer (woocommerce_before_customer_object_save), after the billing master
+ * restore. Preserves the complete shipping field set when ALL hold: persistent (not session) customer store;
+ * Store API checkout context for the logged-in owner of an existing account; a populated saved shipping address
+ * that is physically different from the saved billing address; and either a local pickup order or an incoming
+ * shipping address that is physically the billing address. Otherwise native persistence is untouched (intentional
+ * edit, unchanged alternative, no saved address, My Account saves, imports, admin).
+ *
+ * Concurrency: the saved values are read here, immediately before the write, so a newer My Account change is not
+ * overwritten by an older snapshot. This is NOT database-level atomicity: a save landing between this read and the
+ * customer save can still be lost (accepted, narrow window).
+ *
+ * @param mixed $customer   Expected WC_Customer.
+ * @param mixed $data_store Data store passed by the hook (session store is excluded).
+ */
+function dreampoint_b2b_preserve_saved_shipping( $customer, $data_store = null ): void {
+    if ( ! $customer instanceof WC_Customer ) {
+        return;
+    }
+
+    // WC_Data passes its WC_Data_Store wrapper (not the inner store object) to the hook: resolve the real class.
+    $store = $data_store ?: $customer->get_data_store();
+    $class = $store instanceof WC_Data_Store ? (string) $store->get_current_class_name() : ( is_object( $store ) ? get_class( $store ) : '' );
+    if ( '' === $class || is_a( $class, 'WC_Customer_Data_Store_Session', true ) ) {
+        return; // session customer (or unknown store): never touched
+    }
+
+    $user_id = (int) $customer->get_id();
+    if ( ! dreampoint_b2b_billing_master_applies( $user_id ) ) {
+        return;
+    }
+
+    $saved_shipping = dreampoint_b2b_stored_address( $user_id, 'shipping' );
+    if ( '' === trim( $saved_shipping['address_1'] ) || '' === trim( $saved_shipping['country'] ) ) {
+        return; // nothing saved: initial population from billing stays native
+    }
+
+    $saved_billing = dreampoint_b2b_stored_address( $user_id, 'billing' );
+    if ( dreampoint_b2b_physical_addresses_equal( $saved_shipping, $saved_billing ) ) {
+        return; // saved shipping is only a billing copy, not an alternative
+    }
+
+    $incoming = array();
+    foreach ( dreampoint_b2b_shipping_preserve_fields() as $field ) {
+        $getter           = 'get_shipping_' . $field;
+        $incoming[ $field ] = is_callable( array( $customer, $getter ) ) ? (string) $customer->$getter( 'edit' ) : '';
+    }
+
+    if ( ! dreampoint_b2b_checkout_is_local_pickup( $user_id ) && ! dreampoint_b2b_physical_addresses_equal( $incoming, $saved_billing ) ) {
+        return; // intentional edit or unchanged alternative: native persistence
+    }
+
+    foreach ( dreampoint_b2b_shipping_preserve_fields() as $field ) {
+        $setter = 'set_shipping_' . $field;
+        if ( is_callable( array( $customer, $setter ) ) ) {
+            $customer->$setter( $saved_shipping[ $field ] );
+        }
+    }
+}
+
 // My Account billing endpoint: a submitted value never replaces the master value, and an omitted
 // field cannot clear it (the stored value is returned in both cases).
 array_map(

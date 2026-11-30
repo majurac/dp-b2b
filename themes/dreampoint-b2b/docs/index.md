@@ -80,6 +80,7 @@ Active engineering guidance lives in:
 | Doc | Use when |
 |-----|----------|
 | `docs/operational/staging-quick-order-checklist.md` | Before any Quick Order staging deploy |
+| `docs/operational/bis-localization-config.md` | G5 (2026-11-30): Back-in-Stock Croatian localization stored in the database (22 keys, 3 options), exact values, targeted update / verification / backup / rollback procedure, future production steps |
 | `docs/operational/e6-cookie-compliance-staging-handoff.md` | E6 final status and staging record (commit `b04b16d`): exact GDPR Cookie Compliance configuration, staging additions (font, necessary-only persistence), legal pages state, known future-consent limitation, rollback snapshots — complete on staging; no production environment exists |
 | `docs/operational/e6-legal-pages-staging-procedure.md` | E6-A legal pages (Privacy, Terms; Rich Text template) created via `e6-legal-pages/seed-legal-pages.php` and published on staging (IDs 23564, 23565); authenticated-only by design |
 

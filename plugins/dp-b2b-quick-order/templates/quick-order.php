@@ -192,7 +192,7 @@ $dp_qo_active_filters = [
 								data-qo-filter="qo_best_seller"
 								<?php checked( $dp_qo_active_filters['qo_best_seller'] ); ?>
 							>
-							<span class="dp-qo-catalog-filter__label"><?php esc_html_e( 'Best seller', 'dp-b2b-quick-order' ); ?></span>
+							<span class="dp-qo-catalog-filter__label"><?php esc_html_e( 'Najprodavanije', 'dp-b2b-quick-order' ); ?></span>
 						</label>
 					</div>
 				</fieldset>

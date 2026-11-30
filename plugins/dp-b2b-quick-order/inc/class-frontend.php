@@ -11,12 +11,12 @@ class DP_Quick_Order_Frontend {
 
 	public function render_shortcode( array $atts ): string {
 		if ( ! is_user_logged_in() ) {
-			return '<p>' . esc_html__( 'Please log in to use Quick Order.', 'dp-b2b-quick-order' ) . '</p>';
+			return '<p>' . esc_html__( 'Prijavite se kako biste koristili Quick Order.', 'dp-b2b-quick-order' ) . '</p>';
 		}
 
 		$user_id = get_current_user_id();
 		if ( ! (bool) apply_filters( 'dp_b2b_quick_order_user_allowed', true, $user_id ) ) {
-			return '<p class="dp-qo-access-denied">' . esc_html__( 'You do not have access to the Quick Order.', 'dp-b2b-quick-order' ) . '</p>';
+			return '<p class="dp-qo-access-denied">' . esc_html__( 'Nemate pristup Quick Orderu.', 'dp-b2b-quick-order' ) . '</p>';
 		}
 
 		ob_start();

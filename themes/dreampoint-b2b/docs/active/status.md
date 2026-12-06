@@ -5,6 +5,34 @@ plus the WBW AJAX container-check placeholder fix deployed to staging and
 end-to-end validated; Quick Order's planned development cycle is now
 COMPLETE — see Milestone note below)
 
+## 2026-12-06 - A5 - COMPLETE / STAGING DEPLOYED / FINAL FUNCTIONAL AND OPERATIONAL QA VERIFIED WITH DOCUMENTED LIMITATIONS / OWNER FINAL ACCEPTANCE APPROVED / ADMINISTRATIVELY CLOSED / GIT PUBLICATION PENDING
+
+Owner final acceptance (2026-12-06): all 28 final staging screenshots satisfactory, documented limitations accepted, no further visual corrections / implementation / QA cycles. An independent screenshot review (PASS WITH DOCUMENTED LIMITATIONS) is recorded. Administrative closure authorized; Git staging/commit/push need a separate approval of the exact manifest. Does NOT close the DreamPoint B2B project or any unrelated task.
+
+**Closure summary:** 21 runtime files deployed and hash-verified (QO 1.0.41; backup/rollback `/home/dreampoint.b2b/backup-a5-20261206`); staging smoke 14/14; actual OFFICE READING product verified at six widths; Packages A, B, C complete and accepted; genuine fixed 60-minute reservation, natural warning (10:00) and expiry, Quick Cart cleanup + synchronization, unsubmitted Quick Order quantities preserved, O5 concurrency/delayed-cleanup, O6 bounded retry (2 GETs) and deduplication, full-quantity availability after expiry, no automatic renewal, physical stock unchanged, synthetic fixtures removed and verified, RSP 1.5.0 active with 60 min. No confirmed application defect remains. The interrupted first observation and the four QA-measurement defects are historical records, not application defects.
+
+**Accepted limitations (NOT VERIFIED stays NOT VERIFIED):** observation in bounded windows with re-authentication, not one uninterrupted browser session; fragment refresh verified indirectly (resulting UI state, request not captured); mobile cart expiration screenshot not captured; limited mobile cart warning evidence; Safari/iOS, physical touch devices, screen readers, bfcache/prolonged suspension, future RSP versions not verified; ERP-side reservation semantics unresolved; CART-05 intentionally excluded. Screenshot-review notes: shot 12 shows no open Quick Cart; shots 23 and 25 show Quick Order after expiry with Quick Cart closed; the rejected-sync screenshot does not clearly show the whole rejected row; results not visible in screenshots rest on the technical QA report.
+
+**Estimates (approved estimates, not measured time):** 26 h original + Package A 5 h + B 7 h + C 6 h (additional approved scope 18 h) = 44 h; increase 0 h; no extra hours for repeated observation cycles or measurement defects. ERP selective integration (ADR-055) stays COMPARISON COMPLETE / SELECTIVE INTEGRATION RECOMMENDED / IMPLEMENTATION NOT AUTHORIZED (11 h, not approved); APROS stays AWAITING APROS RESPONSE; X4 not activated.
+
+**Evidence:** `C:\xampp2\htdocs\dp-b2b\DreamPoint-A5-Staging-Final-Evidence.zip` (28 images, outside Git); full set `C:\Users\Korisnik\.qa\playwright\evidence\a5-staging\` (interrupted run in `run1-interrupted\`). Not for publication.
+
+Earlier A5 entries below (pending / paused / in progress wording) are historical and superseded by this entry.
+
+## 2026-12-06 - A5 OWNER VISUAL ACCEPTANCE (PACKAGE C) APPROVED / STAGING DEPLOYMENT + FINAL VERIFICATION AUTHORIZED (in progress)
+
+Packages A, B owner accepted; Package C visual acceptance approved (nine screenshots). Staging deployment of the approved A5 runtime (individual files only), QO asset versioning (1.0.40 -> 1.0.41), staging QA and a genuine 60-minute observation are authorized. Local acceptance only; final staging acceptance pending; A5 NOT complete. See operational doc.
+
+## 2026-12-06 - A5 PACKAGE C LOCALLY IMPLEMENTED AND TECHNICALLY VERIFIED (localhost only; uncommitted; owner visual acceptance PENDING)
+
+Package B owner-accepted with documented limitations; Package A owner-accepted. Package C (Figma CART-02 active, CART-03 warning, CART-04 expired; CART-05 excluded) implemented in `inc/rsp-countdown.php` + `_rsp-countdown.scss` (+ 4 icons, rebuilt `style.css`); JS unchanged. QA: active 18/18 and warning 18/18 across 1920-390 and cart/checkout/Quick Cart, genuine expiry at 1440/768/390, B-R2 mobile 10/10, RSP-disabled fallback PASS. B-R1: 0 active rows at 12:39. Restored: RSP 60, plugin active, fixtures deleted. Not done: staging, Git, Safari/iOS/touch/screen reader. A5 NOT complete. Details: operational doc "Package C", ADR-058. ERP (ADR-055) and APROS unchanged.
+
+## 2026-12-06 - A5 PACKAGE A ACCEPTED + PACKAGE B (B1-B4) LOCALLY IMPLEMENTED AND VERIFIED (localhost only; uncommitted)
+Package A: LOCALLY IMPLEMENTED / LOCAL FUNCTIONAL QA VERIFIED / OWNER ACCEPTED / STAGING VERIFICATION PENDING (A-R1 12/12, A-R2 15/15). Package B (four pre-existing defects, distinct from the A5 integration defect): B1 QO OPCIJA/STANJE overlap, B2 false success check after rejected sync (server-confirmed `.is-synced` state), B3 sold-individually cart line (no stepper, fixed 1), B4 cookie-bar offset for the sticky QO toolbar (`--dp-qo-cookie-offset`). QA: B1 6/6 viewports, B2 16/16, B3 10/10, B4 19/19, integrated desktop 12/12 + mobile 10/10. Package C NOT authorized; A5 NOT complete; ERP (ADR-055) and APROS unchanged. QO plugin version string not bumped (staging cache note). Record: operational doc section 2026-12-06 (Package A acceptance + Package B), ADR-057.
+
+## 2026-12-06 - A5 PACKAGE A IMPLEMENTED AND LOCALLY VERIFIED (localhost only; uncommitted)
+Owner approved the full additional A5 scope (A 5 h + B 7 h + C 6 h = 18 h; historical 26 h unchanged) but authorized execution of Package A only. Quick Cart expiry reconciliation outside cart/checkout: background native cart GET + native fragment refresh from the existing `rspReachedZero` lifecycle, coordinated with QO sync (`dp:submit:start/complete` + `dpRspCleanupGate`). QA Groups A-E PASS (desktop + mobile viewport emulation), effective stock availability verified with isolated fixtures; RSP duration restored to 60, fixtures deleted. Not verified: Safari/iOS, devices, staging, real 60 min. Packages B and C NOT started; ERP (ADR-055) and APROS unchanged. Details: `docs/operational/a5-reserved-stock-pro-verification-2026-12-01.md` section 2026-12-06; ADR-056.
+
 ## 2026-11-30 - G5 FINAL CROATIAN LOCALIZATION (COMPLETE WITHIN APPROVED SCOPE / DEPLOYED TO STAGING / OWNER ACCEPTED - WITH DOCUMENTED VERIFICATION LIMITATIONS)
 
 Staging only (no production environment exists). Durable configuration record, exact values, procedure, backup / rollback and future production steps: `docs/operational/bis-localization-config.md`. Effort: 3 h BILLABLE total allocation incl. preparation, implementation, verification and closure (an allocation, NOT measured elapsed time).
@@ -1735,3 +1763,48 @@ Owner decision: purchase Reserved Stock Pro ONLY; no Puri.io bundle; no Checkout
 
 - A5 is NOT purchased (pending explicit owner confirmation), NOT installed, NOT implemented, NOT verified. All ADR-007 post-purchase verification requirements are preserved.
 - Unchanged: staging checkpoint, X4 inert state, known approved partial remaining estimate 31 h. No code, database, staging, vendor / client / APROS contact.
+
+## 2026-12-01 - A5 Reserved Stock Pro post-installation verification (dated addition; supersedes "not installed" of 2026-11-29)
+
+Owner confirmed RSP installed/activated; verified: localhost 1.4.13, staging 1.5.0, engine was not enabled until this task. Natively configured (60 min + countdown): localhost ON; staging saved but `enable=no` because of a reproduced defect (Blocks checkout reduces cart quantity; Quick Order /cart/sync ignores RSP availability). Redis/LiteSpeed: no object-cache/advanced-cache/plugins on either environment. Expiry policy: native default = restart on new product; fixed expiry feasible with `reserved_stock_pro_keep_expiration`; decision still pending. A5 NOT COMPLETE. Full record: `docs/operational/a5-reserved-stock-pro-verification-2026-12-01.md`. No commit/push, fixtures cleaned.
+
+## 2026-12-01 - A5 Stage A (local) implemented and verified
+
+Fixed 60-min expiry, Blocks checkout fix (`inc/rsp-compat.php`) and Quick Order reservation-aware fix (`class-cart-sync.php`) pass the local gate (localhost, RSP 1.5.0). Not committed, NOT deployed; staging RSP engine still disabled. Optional out-of-scope findings (last-unit add race, QO sold-individually increase) await owner decision. Stage B (countdown) and C (staging) not started. Details: `docs/operational/a5-reserved-stock-pro-verification-2026-12-01.md`.
+
+## 2026-12-01 - A5 follow-up fixes + Stage B (local) done, awaiting owner visual/functional acceptance
+
+Store API false-success race fixed; Quick Order sold-individually bug fixed (separate pre-existing defect); countdown (4 UX states, 10-min warning, Croatian, Zagreb "Vrijedi do") implemented and browser-verified locally. Uncommitted, NOT deployed; staging RSP engine disabled. Pending: owner acceptance, Stage C (staging), real 60-min observation, browser-restart check. Screenshots in `.playwright-mcp/a5-*.png`.
+
+## 2026-12-01 - A5 Stage B final corrections done locally (awaiting owner visual acceptance)
+
+Layout/alignment corrected, expiry-specific empty cart implemented and verified, 8 replacement screenshots in `.playwright-mcp/*-final.png`. Open: client-clock correction decision (B, ~2 h), real 60-min observation, browser-restart check (tool limitation), Stage C. Staging engine still off. Nothing committed.
+
+## END-OF-DAY 2026-12-01 - A5 checkpoint
+
+A5 FUNCTIONAL FOUNDATION LOCALLY VERIFIED / STAGE B CORRECTIONS IMPLEMENTED / OWNER ACCEPTANCE PENDING / STAGING NOT DEPLOYED (A5 NOT COMPLETE). Resume at the owner acceptance checkpoint; full record and next-session order: `docs/operational/a5-reserved-stock-pro-verification-2026-12-01.md` (section END-OF-DAY CHECKPOINT). Staging engine `no`, nothing committed, estimates 24 h baseline (+2 h client-clock proposal not approved).
+
+## 2026-12-02 - A5 Stage B owner visual acceptance + client-clock correction (local)
+STAGE B - OWNER VISUAL ACCEPTANCE APPROVED / CLIENT-CLOCK CORRECTION LOCALLY VERIFIED / IMPLEMENTATION APPROACH ACCEPTANCE PENDING (A5 NOT COMPLETE). Screenshots 8/8 accepted; session marker, native processing dots and Quick Cart warning link accepted; client-clock correction (+2 h) implemented in `inc/rsp-countdown.php` + `js/rsp-countdown.js` without any `Date` substitution and verified locally (0 / +2 h / -2 h, clock change after init, genuine expiry, Quick Order -> Quick Cart, fallbacks); temporary fixtures removed; local config 60 min / engine yes / countdown yes. Estimate 26 h (estimates, not measured). Staging untouched (engine `no`), nothing committed. Open: owner confirmation of the revised approach, Stage C authorisation, staging deploy/QA, real 60-min observation, browser-restart check, commit/push. Record: `docs/operational/a5-reserved-stock-pro-verification-2026-12-01.md` (section 2026-12-02).
+
+## END-OF-DAY 2026-12-02 - A5 checkpoint
+STAGE B COMPLETE (owner visual acceptance + client-clock correction + implementation approach accepted). A5 - STAGES A AND B COMPLETE / LOCAL FUNCTIONAL AND VISUAL ACCEPTANCE APPROVED / STAGE C PENDING AUTHORIZATION / STAGING NOT DEPLOYED (A5 NOT COMPLETE). Local state verified read-only: RSP 1.5.0, engine yes, 60 min, countdown yes, warning 600 s, fixtures/reservations/scripts removed. Git `master` e7be657 0/0, nothing staged, A5 work uncommitted. Staging (historical): engine `no`, no A5 code. Estimate 26 h (20 h accepted, Stage C 6 h remaining; estimates, not measured). Resume: obtain explicit Stage C authorization, then staging preflight (checklist + next-session sequence in `docs/operational/a5-reserved-stock-pro-verification-2026-12-01.md`, END-OF-DAY CHECKPOINT 2026-12-02).
+
+## 2026-12-02 - A5 Stage C (staging) - END-OF-DAY CHECKPOINT
+Owner ended the session before the scheduled observation checks. A5 - STAGES A AND B COMPLETE / STAGE C DEPLOYED AND ACTIVE / INTEGRATED STAGING QA PARTIALLY VERIFIED / AUTHENTICATED CACHE VERIFICATION PASS / REAL-TIME OBSERVATION STARTED / FINAL VERIFICATION AND ACCEPTANCE PENDING. Do NOT mark A5 COMPLETE.
+
+- Deployed and active on staging: 9 approved files, RSP 1.5.0, engine yes, 60 min, countdown yes, warning 600 s, fixed expiry. Rollback backup `/home/dreampoint.b2b/backup-a5-20261202` (5 existing files + 4 new-file manifest + RSP options).
+- PASS (tested scenarios): preflight, backup, deploy, disabled-engine smoke, activation, cart/Blocks checkout reservation awareness, variation-level reservation, competing customer, concurrency, authenticated cache verification, customer-session isolation, client clock normal/+2 h/-2 h, reload/background tab/navigation.
+- Real-time observation STARTED: user 92 (`dpclk_s1`, bucket 130), start 2026-12-02 14:44:59 UTC, warning 15:34:59 UTC, expiry 15:44:59 UTC (Zagreb 15:44:59 / 16:34:59 / 16:44:59). It will expire naturally unobserved; warning/expiry processing is NOT verified and the observation is NOT PASS.
+- Outstanding: actual Quick Order UI verification (essential), observation follow-up (possible second genuine observation), real browser restart, OS suspend/resume, Safari/iOS, historical fixture notifications (NOT VERIFIED), visual owner acceptance of the 6 screenshots, final fixture cleanup, owner acceptance, separate Git authorization.
+- Estimate unchanged: A5 26 h (Stage C partially executed). Nothing committed or pushed.
+- Details and tomorrow's starting point: `docs/operational/a5-reserved-stock-pro-verification-2026-12-01.md` (EOD checkpoint section).
+
+## 2026-12-03 - A5 Stage C observation 2 completed (staging)
+Warning and natural expiry verified in a continuous browser run (details: `docs/operational/a5-reserved-stock-pro-verification-2026-12-01.md`, "Observation 2 - scheduled completion"). Cart/checkout: one automatic reload ~8 s after expiry, expiry-specific empty cart; server cart revalidated, stock 5/5/5, no orders. Open observation: Quick Cart on the Quick Order page keeps listing expired lines (no reload). Four owner visual findings recorded, unclassified. A5 NOT complete: owner acceptance, finding classification, final cleanup and Git authorization pending. Estimate 26 h.
+
+## 2026-12-03 - A5 temporarily paused by owner
+Priority switch to the APROS/ZGData response audit. A5 NOT complete; resume point and pending items: `docs/operational/a5-reserved-stock-pro-verification-2026-12-01.md` "A5 TEMPORARY SUSPENSION CHECKPOINT". Git unchanged (`e7be657`).
+
+## 2026-12-05 - A5 targeted diagnostics complete; END-OF-DAY checkpoint
+A5 targeted diagnostics COMPLETE WITH DOCUMENTED LIMITATIONS / ROOT CAUSE CONFIRMED / IMPLEMENTATION READY / OWNER APPROVAL PENDING (A5 overall NOT complete). Root cause: expired lines remain in the WC session cart; AJAX fragment refresh does not purge; native cart GET and Store API cart GET do; cart GET + fragment refresh reconciles Quick Cart. Staging OFFICE READING: Quick Order 1280 px overlap OPCIJA/STANJE confirmed (PDP and 1920 px PASS). Packages A 5 h / B 7 h / C 6 h = 18 h, all unapproved; ERP 11 h separate unapproved. Global security hardening CLOSED; WP-CLI/auth blocker resolved. Git unchanged (`e7be657`, nothing staged). Details and resume instruction: `docs/operational/a5-reserved-stock-pro-verification-2026-12-01.md` "END-OF-DAY / SAFE RESTART CHECKPOINT 2026-12-05".

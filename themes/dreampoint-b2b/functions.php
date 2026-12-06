@@ -179,6 +179,8 @@ if ( class_exists( 'WooCommerce' ) ) {
     require get_template_directory() . '/inc/wbw-price-indexing-compat.php';
     require get_template_directory() . '/inc/wbw-brand-filter-compat.php';
     require get_template_directory() . '/inc/wbw-category-children-compat.php';
+    require get_template_directory() . '/inc/rsp-compat.php';
+    require get_template_directory() . '/inc/rsp-countdown.php';
     require get_template_directory() . '/inc/contact-form.php';
 }
 
@@ -258,7 +260,8 @@ function dreampoint_b2b_needs_toastify(): bool {
            is_shop()                  ||
            is_product_category()      ||
            is_tax( 'product_brand' )  ||
-           is_page( 'quick-order' );
+           is_page( 'quick-order' )   ||
+           ( function_exists( 'dreampoint_b2b_rsp_countdown_enabled' ) && dreampoint_b2b_rsp_countdown_enabled() ); // A5: expiry notice on any page.
 }
 
 /**

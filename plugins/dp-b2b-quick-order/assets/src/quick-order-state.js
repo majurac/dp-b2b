@@ -20,14 +20,23 @@ export class QuickOrderState {
     #errors = new Map();
 
     /**
+     * Row keys the server CONFIRMED as added/updated by the last submit (A5 Package B2). This -- not a local
+     * quantity > 0 -- drives the green "added" check. Any quantity edit of the row, a new submit result, or a
+     * reservation-expiry cleanup (clearSynced) drops the confirmation. Never persisted.
+     * @type {Set<string>}
+     */
+    #synced = new Set();
+
+    /**
      * Set or clear a row's quantity. quantity<=0 removes the row.
      * @param {string} rowKey
      * @param {number} quantity
      * @param {{productId:number, variationId:number, unitPrice:number}} meta
      */
     setQuantity(rowKey, quantity, meta) {
-        // Any quantity change (or reset to 0) invalidates the previous validation result.
+        // Any quantity change (or reset to 0) invalidates the previous validation result and sync confirmation.
         this.#errors.delete(rowKey);
+        this.#synced.delete(rowKey);
         if (quantity <= 0) {
             this.#rows.delete(rowKey);
             return;
@@ -90,6 +99,27 @@ export class QuickOrderState {
     clear() {
         this.#rows.clear();
         this.#errors.clear();
+        this.#synced.clear();
+    }
+
+    /** Record rows the server confirmed as added/updated (replaces nothing else; failed rows are never passed here). */
+    markSynced(rowKeys) {
+        for (const key of rowKeys) this.#synced.add(key);
+    }
+
+    /** Drop one row's sync confirmation (its outcome is no longer a confirmed success). */
+    unsync(rowKey) {
+        this.#synced.delete(rowKey);
+    }
+
+    /** Drop every confirmation (reservation expired / cart reconciled: the earlier "added" no longer holds). */
+    clearSynced() {
+        this.#synced.clear();
+    }
+
+    /** @returns {boolean} true while the server-confirmed addition of this row is the row's latest known outcome */
+    isSynced(rowKey) {
+        return this.#synced.has(rowKey);
     }
 
     /** Record (replace) the server-confirmed validation error of a row. */

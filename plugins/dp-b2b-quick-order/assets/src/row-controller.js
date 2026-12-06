@@ -145,6 +145,9 @@ export class RowController {
      */
     #applyAddedState(row, qty) {
         row.classList.toggle('is-added', qty > 0);
+        // A5 Package B2: the green check means "server confirmed this row was added", never merely "quantity > 0".
+        const rowKey = row.dataset.rowKey ?? row.querySelector('.dp-qo-qty')?.dataset.rowKey;
+        row.classList.toggle('is-synced', !!rowKey && this.#state.isSynced(rowKey));
     }
 
     /**

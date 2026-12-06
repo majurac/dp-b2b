@@ -116,6 +116,58 @@ class DP_Quick_Order_Cart_Sync {
 	}
 
 	/**
+	 * Reserved Stock Pro (A5 / ADR-007) integration.
+	 *
+	 * WC_Cart::add_to_cart() / set_quantity() do NOT run the woocommerce_add_to_cart_validation filter (only the form
+	 * handler, wc-ajax and Store API callers do), so RSP's availability check never runs for this endpoint. RSP then
+	 * fails AFTER the mutation (woocommerce_add_to_cart / woocommerce_after_cart_item_quantity_update), leaving an
+	 * unreserved line that it later purges. These helpers reuse RSP's own availability/reservation reads:
+	 *   - before the mutation: available + own reservation >= resulting quantity (same rule as RSP's update_cart_validation)
+	 *   - after the mutation: the customer's reservation covers the resulting quantity (authoritative, atomic in RSP)
+	 * No RSP rows are written here; rollback uses WC cart APIs only. No-op when RSP is absent/disabled or the unit is
+	 * not stock-reserved. Vendor dependency: Reserved_Stock_Pro_Session (get_stock_amounts, get_reserved_stock_for_session,
+	 * should_handle_product_stock, cache_delete_*); re-verify after RSP updates.
+	 */
+	private function rsp_session(): ?Reserved_Stock_Pro_Session {
+		if ( 'yes' !== get_option( 'reserved_stock_pro_enable', 'no' ) || ! class_exists( 'Reserved_Stock_Pro_Session' ) ) {
+			return null;
+		}
+		return new Reserved_Stock_Pro_Session();
+	}
+
+	/**
+	 * Fresh read of the customer's own reservation for a unit (drops RSP's per-request caches first).
+	 */
+	private function rsp_own_reserved( Reserved_Stock_Pro_Session $rsp, int $unit_id ): int {
+		$rsp->cache_delete_customers_reserved_products( $rsp->get_session_customer_id() );
+		$rsp->cache_delete_product_reservation_quantity( $unit_id );
+		return (int) $rsp->get_reserved_stock_for_session( $unit_id );
+	}
+
+	/**
+	 * Can the cart hold $new_total of this unit given other customers' reservations?
+	 */
+	private function rsp_can_hold( WC_Product $unit, int $new_total ): bool {
+		$rsp = $this->rsp_session();
+		if ( null === $rsp || ! $rsp->should_handle_product_stock( $unit->get_id() ) ) {
+			return true;
+		}
+		$own = $this->rsp_own_reserved( $rsp, $unit->get_id() );
+		return ( (int) $rsp->get_stock_amounts( $unit->get_id(), 'available' ) + $own ) >= $new_total;
+	}
+
+	/**
+	 * After a mutation: does the customer's reservation actually cover $expected of this unit?
+	 */
+	private function rsp_reservation_holds( WC_Product $unit, int $expected ): bool {
+		$rsp = $this->rsp_session();
+		if ( null === $rsp || ! $rsp->should_handle_product_stock( $unit->get_id() ) ) {
+			return true;
+		}
+		return $this->rsp_own_reserved( $rsp, $unit->get_id() ) >= $expected;
+	}
+
+	/**
 	 * @param array{product_id:int, variation_id:int} $base
 	 */
 	private function fail( array $base, string $error ): array {
@@ -186,7 +238,25 @@ class DP_Quick_Order_Cart_Sync {
 				return $this->fail( $base, self::ERR_QUANTITY_UNAVAILABLE );
 			}
 
+			// Sold-individually: WC_Cart::add_to_cart() refuses a second unit, but this set_quantity() path bypassed it.
+			if ( $product->is_sold_individually() ) {
+				return $this->fail( $base, self::ERR_NOT_ADDABLE );
+			}
+
+			// Reservation-aware (RSP): reject before touching the cart, keep the previous valid line + reservation.
+			if ( ! $this->rsp_can_hold( $product, $new_quantity ) ) {
+				return $this->fail( $base, self::ERR_QUANTITY_UNAVAILABLE );
+			}
+
 			$cart->set_quantity( $existing_key, $new_quantity );
+
+			// Race guard: if the atomic RSP reservation failed after the mutation, restore the previous quantity
+			// through the cart API (RSP keeps the previous reservation + its expiry untouched on a failed reserve).
+			if ( ! $this->rsp_reservation_holds( $product, $new_quantity ) ) {
+				$cart->set_quantity( $existing_key, $current_quantity );
+				return $this->fail( $base, self::ERR_QUANTITY_UNAVAILABLE );
+			}
+
 			return array_merge( $base, [ 'action' => 'updated', 'quantity' => $new_quantity ] );
 		}
 
@@ -204,10 +274,23 @@ class DP_Quick_Order_Cart_Sync {
 
 			// WC handles attribute→variation resolution and all remaining validation
 			// (sold individually, min/max qty, etc.) inside add_to_cart().
+			// WC forces a sold-individually line to exactly 1: pre-check, verify and report that quantity, not the request.
+			$effective = $product->is_sold_individually() ? 1 : $quantity;
+
+			// Reservation-aware (RSP): WC_Cart::add_to_cart() skips woocommerce_add_to_cart_validation.
+			if ( ! $this->rsp_can_hold( $product, $effective ) ) {
+				return $this->fail( $base, self::ERR_QUANTITY_UNAVAILABLE );
+			}
+
 			$new_key = $cart->add_to_cart( $product_id, $quantity, $variation_id, $variation_attrs );
 			if ( $new_key ) {
+				// Race guard: no valid reservation for the new line -> remove ONLY this new line (RSP releases its row).
+				if ( ! $this->rsp_reservation_holds( $product, $effective ) ) {
+					$cart->remove_cart_item( $new_key );
+					return $this->fail( $base, self::ERR_QUANTITY_UNAVAILABLE );
+				}
 				$cart_index[ $index_key ] = $new_key;
-				return array_merge( $base, [ 'action' => 'added', 'quantity' => $quantity ] );
+				return array_merge( $base, [ 'action' => 'added', 'quantity' => $effective ] );
 			}
 			return $this->fail( $base, self::ERR_NOT_ADDABLE );
 		}

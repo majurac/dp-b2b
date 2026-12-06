@@ -68,6 +68,13 @@ export class CartSubmit {
         const unsentKeys    = [];
         let lastTotals      = null;
 
+        // A5 Package A: the theme's RSP expiry cleanup (a native cart GET) must never overlap a cart mutation on
+        // the same WooCommerce session. While it runs it publishes a bounded promise here; wait for it (the loop
+        // covers a cleanup that starts while this one resolves), then announce the in-flight sync so the cleanup
+        // can wait for it in turn. No cleanup active -> no await, behaviour unchanged.
+        while (window.dpRspCleanupGate) await window.dpRspCleanupGate;
+        document.dispatchEvent(new CustomEvent('dp:submit:start'));
+
         onProgress?.({ completed: 0, total: chunks.length });
 
         for (let c = 0; c < chunks.length; c++) {

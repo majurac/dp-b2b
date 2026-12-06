@@ -7,6 +7,7 @@ import { ProductList }              from './product-list.js';
 import { CartSubmit }               from './cart-submit.js';
 import { VariationChipsController } from './variation-chips.js';
 import { patchWbwFilterParam }        from './wbw-compat.js';
+import { initCookieBarOffset }        from './cookie-bar-offset.js';
 
 /**
  * Global submit summary. Detail of a confirmed failure lives on its row; an ambiguous request
@@ -30,6 +31,8 @@ function submitStatusText(i18n, added, failed, ambiguous) {
     if (!config || !config.cartSyncUrl || !config.wpNonce || !config.productsUrl) return;
 
     patchWbwFilterParam();
+    initCookieBarOffset(); // A5 Package B4
+
 
     const state  = new QuickOrderState();
     const footer = new FooterController(state);
@@ -49,6 +52,14 @@ function submitStatusText(i18n, added, failed, ambiguous) {
     rowCtrl = new RowController(state, footer, chips);
     const productList = new ProductList(config);
     const submit       = new CartSubmit(state, config);
+
+    // The theme's reservation-expiry cleanup removed the reserved lines from the cart: earlier "added" confirmations
+    // no longer describe the cart, so they must not stay visible (A5 Package A/B2 integration, event published by the
+    // theme after a successful cleanup).
+    document.addEventListener('dp:cart:reservation-expired', () => {
+        state.clearSynced();
+        rowCtrl.hydrateAll();
+    });
 
     // Re-hydrate qty inputs from local state whenever rows (re)render —
     // pagination, sort, or a variation set arriving asynchronously.
@@ -86,8 +97,9 @@ function submitStatusText(i18n, added, failed, ambiguous) {
         // the user can see and correct them; rows with an unknown outcome keep their quantity but
         // get no verdict (a previous error would be stale).
         state.clearKeys(addedKeys);
-        for (const { key, error } of failed) state.setError(key, error);
-        for (const key of ambiguousKeys) state.clearError(key);
+        state.markSynced(addedKeys); // B2: only server-confirmed rows get the green check
+        for (const { key, error } of failed) { state.setError(key, error); state.unsync(key); }
+        for (const key of ambiguousKeys) { state.clearError(key); state.unsync(key); }
         footer.render();
         rowCtrl.hydrateAll();
         chips.render();

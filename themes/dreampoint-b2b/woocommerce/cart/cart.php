@@ -157,7 +157,7 @@ do_action( 'woocommerce_before_cart' ); ?>
 					                    		<div class="product-quantity" data-title="<?php esc_attr_e( 'Quantity', 'woocommerce' ); ?>">
 					                    		    <div class="qty-number">
 					                    		        <div class="number">
-					                    		            <span class="minus"><i class="icon-arrow-left"></i></span>
+					                    		            <?php if ( ! $_product->is_sold_individually() ) : ?><span class="minus"><i class="icon-arrow-left"></i></span><?php endif; ?>
 					                    		            <?php
 					                    		            if ( $_product->is_sold_individually() ) {
 					                    		                $min_quantity = 1;
@@ -181,7 +181,7 @@ do_action( 'woocommerce_before_cart' ); ?>
 					                    							        
 					                    		            echo apply_filters( 'woocommerce_cart_item_quantity', $product_quantity, $cart_item_key, $cart_item ); // PHPCS: XSS ok.
 					                    		            ?>
-					                    		            <span class="plus"><i class="icon-arrow-right"></i></span>
+					                    		            <?php if ( $_product->is_sold_individually() ) : ?><span class="qty-fixed" aria-hidden="true">1</span><?php else : ?><span class="plus"><i class="icon-arrow-right"></i></span><?php endif; ?>
 					                    		        </div>
 					                    		    </div>
 					                    		    <!-- /.qty-number -->

@@ -1,0 +1,253 @@
+// Reserved Stock Pro countdown (A5 Stage B + Package C). Presentation only; markup from inc/rsp-countdown.php + RSP countdown.js.
+// Surfaces: Quick Cart (mini-cart), Cart page, Blocks checkout. Native fixed-bar CSS is disabled in PHP.
+// Package C: Figma CART-02 (active 11148:38445), CART-03 (warning 11206:40731), CART-04 (expired 11206:41055), 1440 px.
+// Alert backgrounds are namespaced banner tokens (Figma alerts/*-background-primary); existing palette untouched.
+$dp-rsp-bg-active:  #ecfdf3;
+$dp-rsp-bg-warning: #fffaeb;
+$dp-rsp-bg-expired: #fef3f2;
+
+.dp-rsp {
+	// Always sits inside an existing project container (cart: .container.dp-rsp-surface, checkout: page .container,
+	// mini-cart: the panel list), so it needs no width / inset of its own. Figma: 24 px to the following content.
+	margin: 0 0 24px;
+
+	.rsp-countdown-wrapper {
+		margin: 0;
+		padding: 8px 16px;
+		min-height: 104px; // Figma banner height; identical for active / warning / expired, so no layout shift
+		display: flex;
+		align-items: center;
+		background: $dp-rsp-bg-active;
+		border-radius: $dp-radius-md;
+		box-shadow: $dp-shadow-card-lg;
+		color: $dp-color-text-secondary;
+
+		&.rsp-no-reservations {
+			display: none;
+		}
+
+		&.dp-rsp-warning {
+			background: $dp-rsp-bg-warning;
+		}
+
+		&.rsp-is-expired {
+			background: $dp-rsp-bg-expired;
+		}
+	}
+
+	// Three columns like the Figma banner: message | countdown (centred) | CTA (warning only, right).
+	.rsp-countdown-content {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+		align-items: center;
+		column-gap: 24px;
+		row-gap: 12px;
+		width: 100%;
+		min-height: 24px; // loading dots
+	}
+
+	&__lead {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+
+	&__icon {
+		flex: none;
+		width: 40px;
+		height: 40px;
+		background: no-repeat center / contain;
+
+		&--lock { background-image: url("img/ico/rsp-lock.svg"); }
+		&--warning { background-image: url("img/ico/rsp-warning.svg"); }
+		&--timer { background-image: url("img/ico/rsp-bag-timer.svg"); }
+		&--devices { background-image: url("img/ico/rsp-devices.svg"); justify-self: start; }
+	}
+
+	&__text {
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		min-width: 0;
+	}
+
+	&__msg {
+		font-size: 12px;
+		font-weight: 700;
+		line-height: 20px;
+		letter-spacing: -0.132px;
+		color: $dp-color-text-secondary;
+	}
+
+	&__sub {
+		font-size: 10px;
+		font-weight: 500;
+		line-height: 20px;
+		letter-spacing: -0.11px;
+		color: $dp-color-text-secondary;
+	}
+
+	&__clock {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	&__clocktext {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	&__label {
+		font-size: 12px;
+		font-weight: 700;
+		line-height: 20px;
+		letter-spacing: -0.132px;
+	}
+
+	&__time {
+		min-width: 5ch;
+		font-size: 32px;
+		font-weight: 700;
+		line-height: 32px;
+		letter-spacing: -0.352px;
+		font-variant-numeric: tabular-nums; // stable digits: the layout does not jitter every second
+		color: $dp-color-text-secondary;
+	}
+
+	&__until {
+		font-size: 10px;
+		font-weight: 500;
+		line-height: 20px;
+		letter-spacing: -0.11px;
+	}
+
+	// Warning CTA = the project's `.button.button--sm` (Figma Button M); only placement here.
+	&__link {
+		justify-self: end;
+		white-space: nowrap;
+	}
+
+	// Transient content while RSP "loads": neutral dots by default; the CART-04 expired layout only while the
+	// controller carries `rsp-is-expired` (real zero crossing -> native cart refresh).
+	&__expiring { display: none; }
+
+	.rsp-is-expired {
+		.dp-rsp__loading { display: none; }
+		.dp-rsp__expiring { display: contents; }
+	}
+
+	.rsp-countdown-loading-dots {
+		width: auto;
+	}
+
+	.rsp-countdown-loading-dots--dot {
+		display: inline-block;
+		width: 5px;
+		height: 5px;
+		margin-right: 3px;
+		border-radius: 50%;
+		background: $dp-color-text-tertiary;
+		animation: dp-rsp-dot 1.5s infinite ease-in-out;
+
+		&:nth-child(2) { animation-delay: .5s; }
+		&:nth-child(3) { animation-delay: 1s; }
+	}
+}
+
+// Cart page: banner below the page heading, above the cart form (Figma places it above the heading; moving it would
+// need a header.php relocation, see ADR-058).
+.dp-rsp-surface {
+	padding-top: 24px;
+}
+
+// Mini-cart panel (Quick Cart): the hook is inside the list, so a <li> carries the countdown. Compact variant of the
+// same visual system: single column, no supporting line, smaller icons and digits.
+.dp-rsp-li {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+
+	.dp-rsp {
+		margin: 0 0 12px;
+
+		.rsp-countdown-wrapper {
+			min-height: 0;
+			padding: 8px 12px;
+		}
+
+		.rsp-countdown-content {
+			grid-template-columns: minmax(0, 1fr);
+			row-gap: 8px;
+		}
+
+		&__icon {
+			width: 24px;
+			height: 24px;
+		}
+
+		&__sub { display: none; }
+
+		&__time {
+			font-size: 24px;
+			line-height: 28px;
+		}
+
+		&__link {
+			justify-self: stretch;
+			width: 100%;
+		}
+
+		// Expired transient: message only (the icon column would waste the narrow panel).
+		&__expiring .dp-rsp__icon--devices { display: none; }
+	}
+}
+
+@keyframes dp-rsp-dot {
+	0%, 100% { opacity: .4; }
+	50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dp-rsp .rsp-countdown-loading-dots--dot { animation: none; opacity: .7; }
+}
+
+// Tablet: message + countdown on one row, the CTA below (right aligned).
+@media (max-width: 991.98px) {
+	.dp-rsp:not(.dp-rsp--mini) {
+		.rsp-countdown-content {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+
+		.dp-rsp__link {
+			grid-column: 1 / -1;
+		}
+	}
+}
+
+// Mobile: one column, readable supporting text, full-width CTA (touch target >= 32 px, M button).
+@media (max-width: 767.98px) {
+	.dp-rsp:not(.dp-rsp--mini) {
+		.rsp-countdown-wrapper {
+			min-height: 0;
+			padding: 12px 16px;
+		}
+
+		.rsp-countdown-content {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.dp-rsp__sub,
+		.dp-rsp__until {
+			font-size: 12px;
+			line-height: 16px;
+		}
+
+		.dp-rsp__link {
+			justify-self: stretch;
+			width: 100%;
+		}
+	}
+}

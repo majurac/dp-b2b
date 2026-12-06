@@ -528,11 +528,12 @@ button.dp-qo-filter-chip:hover { background: #e6e6e6; }
 .dp-qo-cell { min-width: 0; font-size: 13px; }
 .dp-qo-cell--option { font-size: 12px; line-height: 1.35; }
 
-.dp-qo-option__attr { white-space: nowrap; }
+/* Wrap long option text inside its own column (A5 Package B1): nowrap let it run under the STANJE column. */
+.dp-qo-option__attr { overflow-wrap: anywhere; }
 .dp-qo-option__label { color: #333; }
 .dp-qo-option__value { font-weight: 700; }
 .dp-qo-option__sep { margin: 0 1px; color: #9a9a9a; }
-.dp-qo-option__code { display: block; margin: 2px 0 0; color: #8a8a8a; font-size: 11px; white-space: nowrap; }
+.dp-qo-option__code { display: block; margin: 2px 0 0; color: #8a8a8a; font-size: 11px; overflow-wrap: anywhere; }
 
 .dp-qo-cell--price { font-weight: 700; }
 .dp-qo-cell--price .woocommerce-Price-amount { font-weight: 700; }
@@ -588,12 +589,13 @@ button.dp-qo-filter-chip:hover { background: #e6e6e6; }
 .dp-qo-qty::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .dp-qo-qty:disabled { background: #f3f3f3; color: #aaa; cursor: not-allowed; }
 
-/* ── Selected indicator: purely a view of `.is-added` (local quantity > 0). Space is
-      always reserved, so nothing shifts when it appears. Decorative (aria-hidden). ── */
+/* ── Added indicator: a view of `.is-synced` (server-confirmed addition, A5 Package B2) — NOT of a local
+      quantity > 0, so an unsubmitted or rejected row never shows it. Space is always reserved, so nothing
+      shifts when it appears. Decorative (aria-hidden). ── */
 .dp-qo-cell--check { display: flex; align-items: center; justify-content: center; }
 .dp-qo-selected-check { display: block; width: 22px; height: 22px; color: #138a4b; visibility: hidden; }
-.dp-qo-card--simple.is-added .dp-qo-selected-check,
-.dp-qo-variation-row.is-added .dp-qo-selected-check { visibility: visible; }
+.dp-qo-card--simple.is-synced .dp-qo-selected-check,
+.dp-qo-variation-row.is-synced .dp-qo-selected-check { visibility: visible; }
 
 /* ── Visually hidden text (labels for assistive technology) ── */
 .dp-qo-sr {
@@ -611,7 +613,8 @@ button.dp-qo-filter-chip:hover { background: #e6e6e6; }
 /* ── Summary: floats (sticky) at the bottom of the product column ── */
 .dp-qo-footer {
     position: sticky;
-    bottom: 16px;
+    /* A5 Package B4: lift above the fixed cookie bar (var published by cookie-bar-offset.js; 0 when absent/dismissed). */
+    bottom: calc(16px + var(--dp-qo-cookie-offset, 0px));
     z-index: 40;
     display: flex;
     align-items: center;

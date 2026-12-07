@@ -60,3 +60,6 @@ debug.log
 
 # ─── WordPress language packs (downloaded per environment via WP-CLI) ───────
 /languages/
+
+# ─── Local ERP candidate backups (never published) ──────────────────────────
+/themes/dreampoint-b2b/backups/

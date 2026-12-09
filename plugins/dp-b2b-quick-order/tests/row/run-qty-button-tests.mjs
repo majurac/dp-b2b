@@ -13,7 +13,7 @@ const esbuild = require(path.join(here, '../../node_modules/esbuild'));
 
 const entry = `
 import { RowController } from ${JSON.stringify(path.join(here, '../../assets/src/row-controller.js').split(path.sep).join('/'))};
-const state = { q:{}, getQuantity(k){return this.q[k]??0;}, getError(){return null;}, setQuantity(k,n){this.q[k]=n;window.__q=this.q;} };
+const state = { q:{}, getQuantity(k){return this.q[k]??0;}, getError(){return null;}, isSynced(){return false;}, setQuantity(k,n){this.q[k]=n;window.__q=this.q;} };
 new RowController(state, {render(){}}, {render(){}});
 `;
 const { outputFiles } = await esbuild.build({ stdin: { contents: entry, resolveDir: here }, bundle: true, write: false, format: 'iife' });

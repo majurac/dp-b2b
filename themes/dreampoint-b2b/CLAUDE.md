@@ -221,6 +221,7 @@ When given a task:
 - do not modify unrelated files
 - do not introduce new architecture unless requested
 - ask before making risky changes
+- owner 2026-12-09: pragmatic engineering, proportionate QA (representative tests), stop at acceptance; never relax security/authorization/rollback/integrity
 
 ---
 

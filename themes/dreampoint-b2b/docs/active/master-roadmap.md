@@ -566,3 +566,37 @@ Canonical record: `operational/apros-client-meeting-consolidation-2026-12-09.md`
 **PHASE D OWNER ACCEPTANCE 2026-12-09:** visual acceptance APPROVED for Quick Order 1.0.43, Select2 4.2.0, N-PDP1, N-RSP1 (limitations preserved); the WBW effective country-price discrepancy is NOT waived and **N-WBW2 remains a separate pending task** (explicit authorization required). RSP license option exposure reviewed: sensitive vendor license credential, limited local scope (terminal + session transcript), remediation optional/owner decision, Git readiness GO for this incident; see `active/status.md` 2026-12-09.
 
 **PHASE D PUBLICATION 2026-12-09:** PHASE D - COORDINATED STAGING DEPLOYMENT COMPLETE / ACCEPTED IMPLEMENTATIONS GIT PUBLISHED AND CLOSED / OWNER VISUAL ACCEPTANCE APPROVED / WBW EFFECTIVE-PRICE COMPATIBILITY REMAINS OPEN UNDER N-WBW2. QO-DD, S2-MOD, N-PDP1, N-RSP1 CLOSED (Git published); N-WBW1 local scope closed; **N-WBW2 open, analysis/implementation not authorized**; RSP license incident ASSESSMENT COMPLETE / REMEDIATION DEFERRED (global hardening workstream). Details `active/status.md` 2026-12-09.
+
+**N-WBW2 ANALYSIS 2026-12-10:** N-WBW2 - EFFECTIVE B2B PRICE FILTERING AND SORTING COMPATIBILITY - TARGETED TECHNICAL ANALYSIS COMPLETE / IMPLEMENTATION APPROACH IDENTIFIED / ESTIMATE PREPARED / OWNER APPROVAL PENDING. Approach: small theme compat file applying the existing APROS effective price in the WP query (price filter via `pre_get_posts`/`posts_where`, sort via late `posts_clauses`, slider bounds via a guarded `query` filter); no new tables/cache/vendor edits. Estimate 9 h remaining (analysis 1 h separate, 10 h total); implementation not authorized. Details `active/status.md` 2026-12-10.
+
+**N-WBW2 PHASE A 2026-12-10:** N-WBW2 - EFFECTIVE B2B PRICE FILTERING AND SORTING COMPATIBILITY - LOCAL IMPLEMENTATION COMPLETE / SQL-PHP PRICING PARITY VERIFIED / TARGETED LOCAL FUNCTIONAL QA VERIFIED / READY FOR PHASE B STAGING DEPLOYMENT. WBW Free/Pro 4.1.0 baseline. New `inc/wbw-effective-price-compat.php` + one require; parity 0 mismatches over 427 products x 4 customers; local QA PASS; +~80-200 ms per request; AJAX path not exercised (AJAX mode off). Phase B (staging, 2 h) and Phase C (docs/Git, 1 h) NOT authorized; remaining 3 h. Details `active/status.md` 2026-12-10.
+
+**N-WBW2 PHASE B 2026-12-09:** N-WBW2 - EFFECTIVE B2B PRICE FILTERING AND SORTING COMPATIBILITY - IMPLEMENTED / STAGING DEPLOYED / TARGETED STAGING FUNCTIONAL QA VERIFIED / OWNER VISUAL ACCEPTANCE PENDING / GIT PUBLICATION PENDING. WBW Free/Pro 4.1.0 verified on staging; compat file v2 (per-request PHP, v1 SQL join cost +1 s on staging) + require deployed, backup `/home/dreampoint.b2b/backups/nwbw2-phaseb-20261209-161403/`; parity 0 mismatches vs real resolver; srb/brand/restricted/base QA PASS; +~135 ms on SRBCG; synthetic data removed. Phase C (docs/Git, 1 h) NOT authorized. Details `active/status.md`.
+
+## 7j. N-WBW2 closure and GO LIVE scope freeze (2026-12-09, owner; supersedes the N-WBW2 Phase notes above; documentation only, NOT implementation authorization)
+
+**N-WBW2:** N-WBW2 - EFFECTIVE B2B PRICE FILTERING AND SORTING COMPATIBILITY - COMPLETE / IMPLEMENTED / STAGING FUNCTIONAL QA VERIFIED WITH DOCUMENTED LIMITATIONS / OWNER VISUAL ACCEPTANCE APPROVED / GIT PUBLISHED / CLOSED. Details `status.md` 2026-12-09.
+
+**Remaining GO LIVE scope is FROZEN.** Only work necessary for GO LIVE; any addition needs explicit owner approval and a concrete justification. Existing approval status, client dependencies, accepted limitations and commercial classifications of each task are preserved; the freeze authorizes nothing.
+
+| Block | Item | Hours |
+|---|---|---|
+| A. Business requirements (33 h) | CUSTOM OFFER (replaces the earlier 5 h estimate, not additional to it) | 26 |
+| | Shipping business rules | 6 |
+| | Reservation 60 -> 120 min | 1 |
+| B. APROS/ERP corrections (9-11 h) | ERP unit price and discount export correction | 5 |
+| | Checkout fallback for partners without delivery locations | 3 |
+| | Recipient identifier payload correction | 1 |
+| | Country pricing assignment automation (overlap with X3 possible, not double-counted) | 0-2 |
+| C. Partner integration / migration (10 h) | X4-C 3, X4-D 1, X3 6 (all gates preserved; APROS production DB switch is a separately controlled dependency, not initiated; X4 not activated) | 10 |
+| D. Final preparation (10 h) | G6 4, G7 6 (final-stage, after functional implementation and integration; no repeated regression suites without a concrete reason) | 10 |
+
+**Without finalized estimates (preserved, not invented, not automatically large tasks; scoped proportionately at the relevant integration stage):** A2-B (ambiguous ERP responses, duplicate handling, reconciliation); VAT treatment vs APROS partner legal forms; A11 (final payment and shipping identifier verification); G2 (final ERP documentation).
+
+**Remaining gross technical estimate: 62-64 working hours (about eight full days).** Excludes the unestimated items; may contain limited overlap; not a commercial offer; not a guaranteed GO LIVE date; depends on client and APROS prerequisites; DreamPoint remains the sole channel for APROS/ZGData communication (December 9 meeting conclusions unchanged).
+
+**Agreed execution sequence:** 1 N-WBW2 closure (done) -> 2 CUSTOM OFFER -> 3 shipping business rules + reservation duration -> 4 remaining APROS/ERP corrections in the authorized test environment -> 5 controlled preparation and transition to the APROS production database -> 6 X4 completion and X3 partner migration -> 7 G6 final integrated verification -> 8 G7 final GO LIVE preparation -> 9 explicit owner GO LIVE authorization. **Next session starts with CUSTOM OFFER scope confirmation and implementation authorization, not another project-wide audit.** Nothing was started on 2026-12-09 after the closure.
+
+**Outside the frozen scope (separate / deferred):** INFRA-MDB1 global MariaDB audit; global secret-exposure prevention and security hardening; RSP incident ASSESSMENT COMPLETE / REMEDIATION DEFERRED (not fully remediated); deferred promotional functionality; MOQ/multipack outside the agreed launch scope; previously deferred optional enhancements. SMTP2GO stays a separate activity awaiting account registration and purchase (GO LIVE e-mail delivery prerequisite kept). The two zero-wholesale-price articles remain a client-side correction dependency.
+
+**Completed and not reopened:** Quick Order (incl. tests `63d6244`), Select2, N-PDP1, N-RSP1, N-WBW1 local scope, A5, ERP selective integration, APROS meeting / API v1.1 consolidation, Phase D, all other closed items (limitations preserved).

@@ -1,5 +1,7 @@
 'use strict';
 
+import { refreshSelects } from './select-enhance.js';
+
 /**
  * Row interaction controller.
  * Wires quantity inputs and +/- buttons to local Quick Order state via event
@@ -148,6 +150,18 @@ export class RowController {
         // A5 Package B2: the green check means "server confirmed this row was added", never merely "quantity > 0".
         const rowKey = row.dataset.rowKey ?? row.querySelector('.dp-qo-qty')?.dataset.rowKey;
         row.classList.toggle('is-synced', !!rowKey && this.#state.isSynced(rowKey));
+        // Variation selection rows: dropdowns are editable only while the quantity is zero. A prepared quantity
+        // belongs to its concrete variation and must never follow a dropdown change; reducing it to 0 unlocks.
+        const locked = qty > 0;
+        row.classList.toggle('is-locked', locked && !!row.querySelector('.dp-qo-sel__select'));
+        const lockNote = row.querySelector('.dp-qo-sel__locked')?.textContent ?? '';
+        row.querySelectorAll('.dp-qo-sel__select').forEach(sel => {
+            const wasLocked = sel.disabled;
+            sel.disabled = locked;
+            if (locked && lockNote) sel.title = lockNote;
+            else sel.removeAttribute('title');
+            if (wasLocked !== locked) refreshSelects(sel); // Select2 presentation follows the native disabled state
+        });
     }
 
     /**

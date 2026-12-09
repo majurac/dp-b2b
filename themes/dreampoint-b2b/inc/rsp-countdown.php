@@ -110,7 +110,10 @@ function dreampoint_b2b_rsp_clock_html(): string {
  * native cart refresh (about 3 s, produced by RSP/js - never an artificial delay). Supported filter, no vendor edit.
  */
 add_filter( 'rsp_filter_loading_html', static function ( $html ) {
-	return '<span class="dp-rsp__loading">' . $html . '</span>'
+	// N-RSP1: informational text beside the existing dots; role=status announces it once, RSP replaces the whole
+	// content (and with it this text) when the countdown or an empty / terminal state is rendered.
+	return '<span class="dp-rsp__loading" role="status">' . $html
+		. '<span class="dp-rsp__loading-text">' . esc_html__( 'Učitavanje informacija o rezervaciji proizvoda…', 'dreampoint-b2b' ) . '</span></span>'
 		. '<span class="dp-rsp__expiring">'
 		. dreampoint_b2b_rsp_lead_html( 'lock', __( 'Rezervacija je istekla.', 'dreampoint-b2b' ), __( 'Provjeravamo stanje košarice. Molimo sačekajte trenutak.', 'dreampoint-b2b' ) )
 		. '<span class="dp-rsp__icon dp-rsp__icon--devices" aria-hidden="true"></span></span>';

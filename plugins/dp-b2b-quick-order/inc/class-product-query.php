@@ -326,7 +326,7 @@ class DP_Quick_Order_Product_Query {
 	 * Never calls get_available_variations() — avoids full variation tree hydration.
 	 *
 	 * @param int $product_id Parent variable product ID.
-	 * @return list<array{id:int,sku:string,catalog_number:string,label:string,attributes:list<array{label:string,value:string}>,price:string,price_html:string,stock_status:string}>
+	 * @return list<array{id:int,sku:string,catalog_number:string,label:string,attributes:list<array{key:string,label:string,value:string,slug:string}>,price:string,price_html:string,stock_status:string}>
 	 */
 	public function get_variation_details( int $product_id ): array {
 		$product = wc_get_product( $product_id );
@@ -341,6 +341,14 @@ class DP_Quick_Order_Product_Query {
 			$variation = wc_get_product( $variation_id );
 
 			if ( ! $variation instanceof WC_Product_Variation || ! $variation->exists() ) {
+				continue;
+			}
+
+			// Disabled variations are 'private' (WC_Product_Variable::get_children() without an argument returns
+			// publish + private). They are never purchasable (WC_Product_Variation::variation_is_visible()), so they
+			// must not be selectable. Deliberately NOT get_children( true ): that also drops out-of-stock variations
+			// when "hide out of stock items" is on, which would change the existing availability behaviour.
+			if ( 'publish' !== $variation->get_status() ) {
 				continue;
 			}
 
@@ -363,6 +371,9 @@ class DP_Quick_Order_Product_Query {
 					'key'   => $taxonomy,
 					'label' => $attr_label,
 					'value' => $value_label,
+					// Canonical stored value (term slug for taxonomy attributes, raw value for custom ones):
+					// the variation-selection matcher compares this, never the display label. Additive.
+					'slug'  => (string) $value,
 				];
 			}
 			$label = $attributes

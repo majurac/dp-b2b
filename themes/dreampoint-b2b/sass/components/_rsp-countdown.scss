@@ -132,6 +132,19 @@ $dp-rsp-bg-expired: #fef3f2;
 
 	// Transient content while RSP "loads": neutral dots by default; the CART-04 expired layout only while the
 	// controller carries `rsp-is-expired` (real zero crossing -> native cart refresh).
+	// N-RSP1: dots + text on one line; text wraps on narrow screens, the banner min-height keeps the layout stable.
+	&__loading {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	&__loading-text {
+		font-size: 14px;
+		line-height: 20px;
+		color: $dp-color-text-secondary;
+	}
+
 	&__expiring { display: none; }
 
 	.rsp-is-expired {

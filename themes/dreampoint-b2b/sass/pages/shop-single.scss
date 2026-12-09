@@ -1075,3 +1075,11 @@ body.single-product .select2-dropdown .select2-results__option {
 #product-single-main .single_variation_wrap.dp-bis-active > .woocommerce-variation-add-to-cart {
     display: none;
 }
+
+
+// N-PDP1: WooCommerce prints `.woocommerce-notices-wrapper` between the breadcrumb and the product block. An empty wrapper
+// has no height and needs nothing; a wrapper that holds a notice (server-rendered or inserted by WooCommerce JS) gets the
+// same 16px separation as the shop archive notices bar (`shop-archive.scss`). `:not(:empty)` keeps the empty state unchanged.
+body.single-product .woocommerce-notices-wrapper:not(:empty) {
+    margin-bottom: 16px;
+}

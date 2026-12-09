@@ -482,13 +482,13 @@ function dreampoint_b2b_scripts(): void {
             'dreampoint-b2b-select2',
             get_template_directory_uri() . '/css/src/select2.min.css',
             [],
-            _S_VERSION
+            dreampoint_b2b_asset_ver( 'css/src/select2.min.css' )
         );
         wp_enqueue_script(
             'dreampoint-b2b-select2',
             get_template_directory_uri() . '/js/select2.min.js',
             [ 'jquery' ],
-            _S_VERSION,
+            dreampoint_b2b_asset_ver( 'js/select2.min.js' ),
             true
         );
         wp_script_add_data( 'dreampoint-b2b-select2', 'strategy', 'defer' );
@@ -887,6 +887,7 @@ function dreampoint_b2b_select2_admin_bar_fix(): void {
             padding-top: 32px;
         }
         .woocommerce-edit-account > span.select2-container,
+        .woocommerce-edit-address > span.select2-container,
         .woocommerce-cart > span.select2-container,
         .woocommerce-checkout > span.select2-container {
             padding-top: 0 !important;
@@ -896,7 +897,8 @@ function dreampoint_b2b_select2_admin_bar_fix(): void {
             body.admin-bar > span.select2-container {
                 padding-top: 46px;
             }
-            .woocommerce-cart > span.select2-container {
+            .woocommerce-cart > span.select2-container,
+            .woocommerce-edit-address > span.select2-container {
                 padding-top: 0 !important;
             }
         }

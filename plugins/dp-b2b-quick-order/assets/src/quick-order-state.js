@@ -137,6 +137,23 @@ export class QuickOrderState {
         return this.#errors.get(rowKey) ?? null;
     }
 
+    /**
+     * Variation row keys of one variable parent that still matter to the user: a prepared quantity, a
+     * server-confirmed "added" check or a server-confirmed error. Used to rebuild the parent's selection
+     * rows after a re-render (search / filter / pagination) so nothing prepared silently disappears.
+     * Order: prepared quantities (insertion order), then confirmed, then errors; no duplicates.
+     * @param {number|string} productId
+     * @returns {string[]}
+     */
+    getKeysForProduct(productId) {
+        const prefix = `${productId}_`;
+        const keys = new Set();
+        for (const k of [...this.#rows.keys(), ...this.#synced, ...this.#errors.keys()]) {
+            if (k.startsWith(prefix) && k !== `${prefix}0`) keys.add(k);
+        }
+        return [...keys];
+    }
+
     /** @returns {boolean} */
     isEmpty() {
         return this.#rows.size === 0;

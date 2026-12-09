@@ -1,6 +1,9 @@
 'use strict';
 
-import { singleValueAttributeKeys } from './single-option.js';
+import {
+    buildModel, availableSlugs, resolveUnit, autoSelection, selectionOf, matchSearch, isDuplicate,
+} from './variation-selector.js';
+import { enhanceSelects, refreshSelects, destroySelects, bridgeSelectChange } from './select-enhance.js';
 
 /**
  * Product list renderer.
@@ -14,6 +17,9 @@ import { singleValueAttributeKeys } from './single-option.js';
  * below the parent info) each hold a vertically-stacked list with one line
  * per variation, populated in place once /products/{id}/variations resolves
  * — no dropdown, no promotion to sibling top-level rows.
+ * (Superseded for variable products by the variation SELECTION rows below: the parent shows one
+ * selection row — native selects per asked attribute — and more rows on request; the old per-variation
+ * list is gone. Quantity state is still keyed `${productId}_${variationId}`.)
  * Integrates with WOOF/WBW filter URL changes: when WOOF updates the browser URL
  * with wpf_filter_pa_* or pr_min/pr_max params, re-fetches with those filters mapped
  * to Quick Order's server-side REST params.
@@ -64,12 +70,18 @@ export class ProductList {
     #wbwSelected = null;
     /** @type {MutationObserver|null} */
     #wbwObserver = null;
+    /** @type {import('./quick-order-state.js').QuickOrderState|null} unsent selections are re-created from it after a re-render */
+    #state;
+    /** @type {WeakMap<Element, {model: object, productId: string, parentName: string}>} per variable card */
+    #models = new WeakMap();
 
     /**
      * @param {object} config  window.dpQuickOrder
+     * @param {import('./quick-order-state.js').QuickOrderState} [state]
      */
-    constructor(config) {
+    constructor(config, state = null) {
         this.#config       = config;
+        this.#state        = state;
         this.#tbody        = document.querySelector('.dp-qo-tbody');
         this.#paginationEl = document.querySelector('.dp-qo-pagination');
         this.#searchInput  = document.querySelector('.dp-qo-search__input');
@@ -83,6 +95,7 @@ export class ProductList {
         this.#bindStateRow();
         this.#renderStateRow();
         this.#bindFilterToggle();
+        this.#bindSelection();
     }
 
     /**
@@ -93,6 +106,7 @@ export class ProductList {
         if (!this.#tbody) return;
         this.#currentPage = page;
         this.#tbody.removeAttribute('role');
+        destroySelects(this.#tbody);
         this.#tbody.innerHTML = `<div class="dp-qo-loading">Učitavanje...</div>`;
 
         const reqId = ++this.#reqSeq;
@@ -149,6 +163,7 @@ export class ProductList {
     }
 
     #renderRows(products) {
+        destroySelects(this.#tbody);
         if (!products.length) {
             this.#tbody.removeAttribute('role');
             this.#tbody.innerHTML = this.#emptyStateHTML();
@@ -204,8 +219,12 @@ export class ProductList {
     #rowHTML(product) {
         if (product.type === 'variable') {
             const loadingText = escHtml(this.#config.i18n?.loadingVariations ?? 'Učitavanje varijacija...');
+            // Parent price range (server price_html, same WooCommerce price pipeline as every variation) until a complete selection.
+            const range = product.price_html
+                ? `<div class="dp-qo-parent-price"><span class="dp-qo-sr">${escHtml(this.#t('priceLabel', 'Cijena:'))} </span>${product.price_html}</div>`
+                : '';
             return `
-<div class="dp-qo-row dp-qo-card dp-qo-card--variable" role="listitem" data-product-id="${escAttr(product.id)}" data-type="variable" data-product-name="${escAttr(product.name)}">${this.#productCellHTML(product, this.#stockHTML(product.stock?.status))}
+<div class="dp-qo-row dp-qo-card dp-qo-card--variable" role="listitem" data-product-id="${escAttr(product.id)}" data-type="variable" data-product-name="${escAttr(product.name)}">${this.#productCellHTML(product, this.#stockHTML(product.stock?.status) + range)}
   <div class="dp-qo-card__lines">
     <div class="dp-qo-variation-list--loading">${loadingText}</div>
   </div>
@@ -259,24 +278,6 @@ export class ProductList {
 </div>`.trim();
     }
 
-    /**
-     * OPCIJA cell: every resolved attribute as "Label value" (labels/values come from the server —
-     * nothing is hard-coded), joined deterministically in the server's order, then the variation's
-     * own catalog number (muted). Falls back to the server label if no attribute pairs exist.
-     */
-    #optionHTML(v, hiddenKeys = new Set()) {
-        // Single-value attributes (ADR-026) are omitted from the visible text only; the line's
-        // variation_id already carries the full attribute identity, and #variationName keeps them.
-        const attrs = (v.attributes ?? []).filter(a => !hiddenKeys.has(a.key)).map(a =>
-            `<span class="dp-qo-option__attr"><span class="dp-qo-option__label">${escHtml(a.label)}</span> <strong class="dp-qo-option__value">${escHtml(a.value)}</strong></span>`
-        ).join(' <span class="dp-qo-option__sep" aria-hidden="true">·</span> ');
-        const skuLabel = this.#config.i18n?.skuLabel ?? 'Kataloški broj:';
-        // The variation's own catalog number stays visible (muted, compact); its "Kataloški broj"
-        // label is kept for tooltip and assistive technology so the narrow OPCIJA column stays tidy.
-        const fallback = (v.attributes ?? []).length ? '' : `<span class="dp-qo-option__attr">${escHtml(v.label)}</span>`;
-        return `${attrs || fallback}<small class="dp-qo-sku dp-qo-option__code" title="${escAttr(`${skuLabel} ${v.catalog_number}`)}"><span class="dp-qo-sr">${escHtml(skuLabel)} </span>${escHtml(v.catalog_number)}</small>`;
-    }
-
     /** Accessible name of one variation line: parent name + its attribute pairs. */
     #variationName(parentName, v) {
         const opts = (v.attributes ?? []).map(a => `${a.label} ${a.value}`).join(', ');
@@ -290,10 +291,11 @@ export class ProductList {
     }
 
     /**
-     * Fetch variation details and fill the parent card's lines container with one purchasable
-     * line per variation (option / stock / price / quantity). The parent card and its product
-     * identity are left in place — only the lines container changes. Each line is the same
-     * standalone purchasable unit as before: it carries the row dataset RowController resolves.
+     * Fetch the parent's variations (the endpoint returns ALL published children, so the selectable options are
+     * never partial) and render the variation SELECTION rows into the card's lines container: one row per
+     * prepared/confirmed/rejected variation still held by the local state, plus one empty row when there is none
+     * (and a row preselected by a unique SKU / catalogue-number search hit). The parent card and its identity
+     * stay in place — only the lines container changes.
      */
     async #loadVariationOptions(card) {
         const productId  = card.dataset.productId;
@@ -317,32 +319,254 @@ export class ProductList {
             return;
         }
 
-        const hiddenKeys = singleValueAttributeKeys(variations);
-        const variationAttributes = [];
-        const lines = variations.map(v => {
-            const rowKey     = `${productId}_${v.id}`;
-            const disableQty = v.stock_status === 'outofstock';
-            // v.attributes is already-resolved { label, value } pairs from
-            // class-product-query.php::get_variation_details() — passed
-            // through untouched, no re-parsing at this layer.
-            variationAttributes.push({ rowKey, attributes: v.attributes ?? [] });
-            return `
-    <div class="dp-qo-line dp-qo-variation-row"
-         data-product-id="${escAttr(productId)}"
-         data-variation-id="${escAttr(v.id)}"
-         data-row-key="${rowKey}"
-         data-price="${escAttr(v.price)}"
-         data-variation-label="${escAttr(v.label)}">${this.#lineCellsHTML({
-        optionHtml: this.#optionHTML(v, hiddenKeys),
-        stockHtml:  this.#stockHTML(v.stock_status),
-        priceHtml:  v.price_html ?? '',
-        qtyHtml:    this.#qtyControlsHTML(rowKey, disableQty, this.#variationName(parentName, v)),
+        // Chips / footer keep working per concrete variation: publish every variation's resolved attributes.
+        const variationAttributes = variations.map(v => ({ rowKey: `${productId}_${v.id}`, attributes: v.attributes ?? [] }));
+
+        const model = buildModel(variations);
+        const ctx   = { model, productId, parentName };
+        this.#models.set(card, ctx);
+
+        // Unsent / confirmed / rejected variations of this parent survive any re-render (search, filter, pagination).
+        const restoredKeys = this.#state?.getKeysForProduct(productId) ?? [];
+        let html = '';
+        for (const key of restoredKeys) {
+            const vid  = Number(key.split('_')[1]);
+            const unit = model.units.find(u => Number(u.id) === vid);
+            html += unit ? this.#selRowHTML(ctx, selectionOf(model, unit)) : this.#fallbackRowHTML(ctx, key, vid);
+        }
+        const restoredIds = new Set(restoredKeys.map(k => Number(k.split('_')[1])));
+        const searchUnit  = matchSearch(model, this.#woofFilters.qoSearch);
+        if (searchUnit && !restoredIds.has(Number(searchUnit.id))) {
+            html += this.#selRowHTML(ctx, selectionOf(model, searchUnit));
+        } else if (!restoredKeys.length) {
+            html += this.#selRowHTML(ctx, autoSelection(model));
+        }
+
+        if (!model.units.length && !restoredKeys.length) {
+            linesEl.innerHTML = `<div class="dp-qo-error">${escHtml(this.#t('noSelectableVariations', 'Odabir varijacije trenutno nije dostupan za ovaj proizvod.'))}</div>`;
+            document.dispatchEvent(new CustomEvent('dp:qo:rows-rendered', { detail: { variationAttributes } }));
+            return;
+        }
+
+        linesEl.innerHTML = `${html}<div class="dp-qo-sel-add-wrap"><button type="button" class="dp-qo-sel-add">${escHtml(this.#t('addVariation', 'Dodaj još jednu varijaciju'))}</button></div>`;
+        // Resolve every row from its selects (resolved rows get key / price / stock / quantity controls).
+        linesEl.querySelectorAll('.dp-qo-sel-row:not(.is-unavailable)').forEach(row => this.#resolveRow(row, ctx));
+        enhanceSelects(linesEl); // after the rows resolved, so Select2 renders their final values / disabled options
+        this.#syncControls(card);
+        document.dispatchEvent(new CustomEvent('dp:qo:rows-rendered', { detail: { variationAttributes } }));
+    }
+
+    /** One variation selection row (selects reflect `selection`; values resolved afterwards by #resolveRow). */
+    #selRowHTML(ctx, selection) {
+        const { model, productId, parentName } = ctx;
+        const fields = model.attrs.map(a => {
+            const allowed = availableSlugs(model, selection, a.key);
+            const options = a.options.map(o =>
+                `<option value="${escAttr(o.slug)}"${selection[a.key] === o.slug ? ' selected' : ''}${allowed.has(o.slug) ? '' : ' disabled'}>${escHtml(o.label)}</option>`
+            ).join('');
+            return `<label class="dp-qo-sel__field"><span class="dp-qo-sel__label">${escHtml(a.label)}</span>`
+                + `<select class="dp-qo-sel__select" data-attr-key="${escAttr(a.key)}" aria-label="${escAttr(`${parentName}: ${a.label}`)}">`
+                + `<option value="">${escHtml(this.#t('selectOption', 'Odaberite'))}</option>${options}</select></label>`;
+        }).join('');
+        const optionHtml = `<div class="dp-qo-sel">${fields}</div>`
+            + `<small class="dp-qo-sku dp-qo-option__code dp-qo-sel__code"></small>`
+            + `<div class="dp-qo-sel__hint" role="status" aria-live="polite"></div>`
+            + `<div class="dp-qo-sel__locked">${escHtml(this.#t('selectionLocked', 'Za promjenu varijacije smanjite količinu na 0 ili uklonite odabir.'))}</div>`
+            + `<button type="button" class="dp-qo-sel__remove" aria-label="${escAttr(`${this.#t('removeSelection', 'Ukloni odabir varijacije')}: ${parentName}`)}">×</button>`;
+        return `
+    <div class="dp-qo-line dp-qo-variation-row dp-qo-sel-row" data-product-id="${escAttr(productId)}" data-variation-id="0">${this.#lineCellsHTML({
+        optionHtml,
+        stockHtml: '',
+        priceHtml: '—',
+        qtyHtml:   this.#qtyControlsHTML('', true, parentName),
     })}
     </div>`;
+    }
+
+    /**
+     * A variation that still holds a quantity / confirmation / error in the state but is no longer selectable
+     * (e.g. disabled since). It is never dropped silently: the row stays so its quantity can be seen and removed.
+     */
+    #fallbackRowHTML(ctx, key, variationId) {
+        const { productId, parentName } = ctx;
+        const name = `${parentName}, ${this.#t('variationUnavailable', 'Varijacija nije dostupna.')}`;
+        return `
+    <div class="dp-qo-line dp-qo-variation-row dp-qo-sel-row is-unavailable" data-product-id="${escAttr(productId)}"
+         data-variation-id="${escAttr(variationId)}" data-row-key="${escAttr(key)}" data-price="0">${this.#lineCellsHTML({
+        optionHtml: `<div class="dp-qo-sel__hint">${escHtml(this.#t('variationUnavailable', 'Varijacija nije dostupna.'))}</div>`
+            + `<button type="button" class="dp-qo-sel__remove" aria-label="${escAttr(`${this.#t('removeSelection', 'Ukloni odabir varijacije')}: ${parentName}`)}">×</button>`,
+        stockHtml: '',
+        priceHtml: '—',
+        qtyHtml:   this.#qtyControlsHTML(key, false, name),
+    })}
+    </div>`;
+    }
+
+    /** Current selection of a row: attribute key -> chosen slug ('' = nothing chosen). */
+    #readSelection(row) {
+        const sel = {};
+        row.querySelectorAll('.dp-qo-sel__select').forEach(s => { sel[s.dataset.attrKey] = s.value; });
+        return sel;
+    }
+
+    /** Variation ids currently held by the OTHER rows of the same parent. */
+    #otherUnitIds(card, row) {
+        return [...card.querySelectorAll('.dp-qo-sel-row')]
+            .filter(r => r !== row && r.dataset.rowKey)
+            .map(r => Number(r.dataset.variationId));
+    }
+
+    /**
+     * Resolve a row from its selects: drop choices that stopped being valid for the other choices (dependent
+     * availability), refresh the options' enabled state, then apply the resolved variation (or the incomplete /
+     * duplicate state) to the row. Never touches a quantity: the row is only ever edited while its quantity is 0.
+     */
+    #resolveRow(row, ctx, changedKey = null) {
+        const card      = row.closest('[data-type="variable"]');
+        const { model } = ctx;
+        const selection = this.#readSelection(row);
+        for (const a of model.attrs) {
+            if (a.key !== changedKey && selection[a.key] && !availableSlugs(model, selection, a.key).has(selection[a.key])) {
+                selection[a.key] = '';
+            }
+        }
+        row.querySelectorAll('.dp-qo-sel__select').forEach(select => {
+            const key     = select.dataset.attrKey;
+            const allowed = availableSlugs(model, selection, key);
+            select.value  = selection[key] ?? '';
+            select.querySelectorAll('option[value]:not([value=""])').forEach(o => { o.disabled = !allowed.has(o.value); });
+            refreshSelects(select); // Select2 does not observe .value / option.disabled
         });
 
-        linesEl.innerHTML = lines.join('');
-        document.dispatchEvent(new CustomEvent('dp:qo:rows-rendered', { detail: { variationAttributes } }));
+        const unit      = resolveUnit(model, selection);
+        const duplicate = !!unit && isDuplicate(unit.id, this.#otherUnitIds(card, row));
+        this.#applyUnit(row, ctx, duplicate ? null : unit, duplicate);
+    }
+
+    /** Write the resolved variation (or its absence) into the row's dataset and cells. */
+    #applyUnit(row, ctx, unit, duplicate = false) {
+        const { productId, parentName } = ctx;
+        const q = sel => row.querySelector(sel);
+        const hint = q('.dp-qo-sel__hint');
+        const code = q('.dp-qo-sel__code');
+        const priceLabel = this.#t('priceLabel', 'Cijena:');
+
+        if (unit) {
+            const rowKey = `${productId}_${unit.id}`;
+            row.dataset.variationId = unit.id;
+            row.dataset.rowKey      = rowKey;
+            row.dataset.price       = unit.price ?? '0';
+            q('.dp-qo-cell--stock').innerHTML = this.#stockHTML(unit.stock_status);
+            q('.dp-qo-cell--price').innerHTML = `<span class="dp-qo-sr">${escHtml(priceLabel)} </span>${unit.price_html ?? ''}`;
+            q('.dp-qo-cell--qty').innerHTML   = this.#qtyControlsHTML(rowKey, unit.stock_status === 'outofstock', this.#variationName(parentName, unit));
+            if (code) {
+                const skuLabel = this.#t('skuLabel', 'Kataloški broj:');
+                code.innerHTML = `<span class="dp-qo-sr">${escHtml(skuLabel)} </span>${escHtml(unit.catalog_number ?? '')}`;
+                code.title     = `${skuLabel} ${unit.catalog_number ?? ''}`;
+            }
+            if (hint) hint.textContent = '';
+        } else {
+            row.dataset.variationId = '0';
+            row.removeAttribute('data-row-key');
+            row.removeAttribute('data-price');
+            row.classList.remove('is-added', 'is-synced', 'is-locked');
+            q('.dp-qo-cell--stock').innerHTML = '';
+            q('.dp-qo-cell--price').innerHTML = `<span class="dp-qo-sr">${escHtml(priceLabel)} </span>—`;
+            q('.dp-qo-cell--qty').innerHTML   = this.#qtyControlsHTML('', true, parentName);
+            row.querySelector(':scope > .dp-qo-line__error')?.remove();
+            if (code) { code.textContent = ''; code.removeAttribute('title'); }
+            if (hint) hint.textContent = duplicate
+                ? this.#t('variationDuplicate', 'Ova varijacija je već odabrana')
+                : (ctx.model.attrs.length ? this.#t('selectAllOptions', 'Odaberite sve opcije') : '');
+        }
+        row.classList.toggle('has-duplicate', duplicate);
+    }
+
+    /** Remove-button visibility and the add-row button state of one variable card. */
+    #syncControls(card) {
+        const ctx  = this.#models.get(card);
+        const rows = [...card.querySelectorAll('.dp-qo-sel-row')];
+        rows.forEach(row => {
+            const untouched = !row.dataset.rowKey && ![...row.querySelectorAll('.dp-qo-sel__select')].some(s => s.value);
+            row.querySelector('.dp-qo-sel__remove').hidden = rows.length === 1 && untouched;
+        });
+        const add = card.querySelector('.dp-qo-sel-add');
+        if (add && ctx) add.disabled = rows.length >= ctx.model.units.length;
+    }
+
+    /** Delegated events of the selection rows (selects, add row, remove / reset). */
+    #bindSelection() {
+        bridgeSelectChange(this.#tbody);
+        this.#tbody?.addEventListener('change', e => {
+            const select = e.target.closest?.('.dp-qo-sel__select');
+            if (!select) return;
+            const row  = select.closest('.dp-qo-sel-row');
+            const card = row?.closest('[data-type="variable"]');
+            const ctx  = card && this.#models.get(card);
+            if (!ctx || row.classList.contains('is-locked')) return;
+            this.#resolveRow(row, ctx, select.dataset.attrKey);
+            this.#syncControls(card);
+            // hydrate applies the state of the NEW variation key (its own quantity / confirmation / error) to the row
+            document.dispatchEvent(new CustomEvent('dp:qo:rows-rendered', { detail: { variationAttributes: [] } }));
+        });
+
+        this.#tbody?.addEventListener('click', e => {
+            const add = e.target.closest?.('.dp-qo-sel-add');
+            if (add) { this.#onAddRow(add); return; }
+            const rm = e.target.closest?.('.dp-qo-sel__remove');
+            if (rm) this.#onRemoveRow(rm);
+        });
+    }
+
+    #onAddRow(btn) {
+        const card = btn.closest('[data-type="variable"]');
+        const ctx  = card && this.#models.get(card);
+        if (!ctx || btn.disabled) return;
+        // An unfinished row already waits for a choice: take the user there instead of piling up blank rows.
+        const open = [...card.querySelectorAll('.dp-qo-sel-row:not(.is-unavailable)')].find(r => !r.dataset.rowKey);
+        if (open) { open.querySelector('.dp-qo-sel__select')?.focus(); return; }
+
+        btn.closest('.dp-qo-sel-add-wrap').insertAdjacentHTML('beforebegin', this.#selRowHTML(ctx, autoSelection(ctx.model)));
+        const row = btn.closest('.dp-qo-sel-add-wrap').previousElementSibling;
+        this.#resolveRow(row, ctx);
+        enhanceSelects(row);
+        this.#syncControls(card);
+        document.dispatchEvent(new CustomEvent('dp:qo:rows-rendered', { detail: { variationAttributes: [] } }));
+        row.querySelector('.dp-qo-sel__select')?.focus();
+    }
+
+    /**
+     * Explicit removal / reset of ONE variation selection: its own quantity goes to 0 (quick-order.js owns the state;
+     * the row's confirmation and error go with it), then the row is removed — or, when it is the only row, reset to
+     * an empty selection. No other row or quantity is touched.
+     */
+    #onRemoveRow(btn) {
+        const row  = btn.closest('.dp-qo-sel-row');
+        const card = row?.closest('[data-type="variable"]');
+        const ctx  = card && this.#models.get(card);
+        if (!row || !ctx) return;
+
+        const key = row.dataset.rowKey;
+        if (key) document.dispatchEvent(new CustomEvent('dp:qo:selection-reset', { detail: { rowKey: key } }));
+
+        if (card.querySelectorAll('.dp-qo-sel-row').length > 1) {
+            destroySelects(row);
+            row.remove();
+        } else if (row.classList.contains('is-unavailable')) {
+            row.remove();
+            card.querySelector('.dp-qo-sel-add-wrap')?.insertAdjacentHTML('beforebegin', this.#selRowHTML(ctx, autoSelection(ctx.model)));
+            const fresh = card.querySelector('.dp-qo-sel-row');
+            this.#resolveRow(fresh, ctx);
+            enhanceSelects(fresh);
+        } else {
+            row.querySelectorAll('.dp-qo-sel__select').forEach(s => { s.disabled = false; s.value = ''; });
+            row.classList.remove('is-locked');
+            const auto = autoSelection(ctx.model);
+            row.querySelectorAll('.dp-qo-sel__select').forEach(s => { s.value = auto[s.dataset.attrKey] ?? ''; });
+            this.#resolveRow(row, ctx); // refreshes the (already enhanced) selects
+        }
+        this.#syncControls(card);
+        document.dispatchEvent(new CustomEvent('dp:qo:rows-rendered', { detail: { variationAttributes: [] } }));
     }
 
     #renderPagination() {

@@ -50,7 +50,18 @@ function submitStatusText(i18n, added, failed, ambiguous) {
     });
 
     rowCtrl = new RowController(state, footer, chips);
-    const productList = new ProductList(config);
+    const productList = new ProductList(config, state);
+
+    // Explicit removal / reset of ONE variation selection row (its × control): only that variation's own quantity,
+    // confirmation and error are cleared — the same effect as removing its chip.
+    document.addEventListener('dp:qo:selection-reset', e => {
+        const rowKey = e.detail?.rowKey;
+        if (!rowKey) return;
+        state.setQuantity(rowKey, 0);
+        rowCtrl.hydrateAll();
+        footer.render();
+        chips.render();
+    });
     const submit       = new CartSubmit(state, config);
 
     // The theme's reservation-expiry cleanup removed the reserved lines from the cart: earlier "added" confirmations

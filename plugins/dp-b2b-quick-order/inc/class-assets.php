@@ -5,6 +5,25 @@ class DP_Quick_Order_Assets {
 
 	public function __construct() {
 		add_action( 'wp_enqueue_scripts', [ $this, 'enqueue' ] );
+		add_action( 'wp_enqueue_scripts', [ $this, 'add_select2_dependency' ], 20 );
+	}
+
+	/**
+	 * Optional Select2 presentation of the variation selects (Phase C.2): make the app script wait for the theme's
+	 * Select2 so it is initialised before the first render. Added at priority 20, once the theme has enqueued its
+	 * `dreampoint-b2b-select2` handle, and only when that handle exists — a hard dependency on a missing handle
+	 * would stop WordPress from loading the whole Quick Order script. Without it the native selects keep working.
+	 */
+	public function add_select2_dependency(): void {
+		$scripts = wp_scripts();
+		if (
+			! wp_script_is( 'dp-quick-order', 'enqueued' )
+			|| ! wp_script_is( 'dreampoint-b2b-select2', 'registered' )
+			|| empty( $scripts->registered['dp-quick-order'] )
+		) {
+			return;
+		}
+		$scripts->registered['dp-quick-order']->deps[] = 'dreampoint-b2b-select2';
 	}
 
 	public function enqueue(): void {
@@ -90,6 +109,15 @@ class DP_Quick_Order_Assets {
 				'qtyIncrease'        => __( 'Povećaj količinu', 'dp-b2b-quick-order' ),
 				'loadingVariations'  => __( 'Učitavanje varijacija...', 'dp-b2b-quick-order' ),
 				'variationLoadError' => __( 'Greška pri učitavanju varijacija.', 'dp-b2b-quick-order' ),
+				// Variation selection rows (v1.0.42).
+				'selectOption'        => __( 'Odaberite', 'dp-b2b-quick-order' ),
+				'selectAllOptions'    => __( 'Odaberite sve opcije', 'dp-b2b-quick-order' ),
+				'variationDuplicate'  => __( 'Ova varijacija je već odabrana', 'dp-b2b-quick-order' ),
+				'addVariation'        => __( 'Dodaj još jednu varijaciju', 'dp-b2b-quick-order' ),
+				'removeSelection'     => __( 'Ukloni odabir varijacije', 'dp-b2b-quick-order' ),
+				'selectionLocked'     => __( 'Za promjenu varijacije smanjite količinu na 0 ili uklonite odabir.', 'dp-b2b-quick-order' ),
+				'variationUnavailable' => __( 'Varijacija nije dostupna.', 'dp-b2b-quick-order' ),
+				'noSelectableVariations' => __( 'Odabir varijacije trenutno nije dostupan za ovaj proizvod.', 'dp-b2b-quick-order' ),
 				'adding'             => __( 'Dodavanje...', 'dp-b2b-quick-order' ),
 				'noResultsTitle'     => __( 'Nismo pronašli proizvode', 'dp-b2b-quick-order' ),
 				/* translators: %s: current search term */

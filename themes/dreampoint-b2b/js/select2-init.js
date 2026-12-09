@@ -18,7 +18,8 @@
     function initSelect2( selector, customOptions = {} ) {
         const $elements = $( selector );
 
-        if ( ! $elements.length ) return;
+        // Select2 library unavailable (blocked / failed to load): keep the native selects as they are.
+        if ( ! $elements.length || typeof $.fn.select2 !== 'function' ) return;
 
         const defaultOptions = {
             dropdownAutoWidth:        true,
@@ -38,6 +39,32 @@
             $select.select2( options );
         } );
     }
+
+    // =========================================================================
+    // LABEL CLICK ON ENHANCED SELECTS (theme Select2 and WooCommerce SelectWoo)
+    // =========================================================================
+
+    // A <label> forwards its click to the labelled control. For a select that Select2/SelectWoo has hidden
+    // (.select2-hidden-accessible) that means a focus + click on the 1x1 native select, which makes the browser open its
+    // own native list instead of the enhanced one. One delegated listener covers every page, statically rendered or
+    // dynamically replaced fields (WooCommerce address/checkout updates), and both libraries; it is registered once.
+    // Only labels whose control is a currently enhanced, enabled select are affected: destroyed/unenhanced selects keep
+    // native behaviour, and handlers that already cancelled the click (Quick Order's own label handler) are not repeated.
+    document.addEventListener( 'click', function ( event ) {
+        if ( event.defaultPrevented ) return;
+
+        const label  = event.target.closest( 'label' );
+        const select = label && label.control;
+
+        if ( ! select || select.tagName !== 'SELECT' || select.disabled || ! select.classList.contains( 'select2-hidden-accessible' ) ) return;
+
+        event.preventDefault(); // no activation of the native select
+        if ( ! event.target.closest( '.select2-container' ) ) {
+            // Focus the visible combobox; it never opens the list (Select2 opens on mousedown / Enter / Space).
+            const selection = select.parentElement.querySelector( '.select2-selection' );
+            if ( selection ) selection.focus();
+        }
+    } );
 
     // =========================================================================
     // INICIJALIZACIJA INSTANCI

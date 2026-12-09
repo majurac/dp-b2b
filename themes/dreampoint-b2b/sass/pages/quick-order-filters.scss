@@ -1077,3 +1077,342 @@ body:has(.dp-quick-order) {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Quick Order variable products: variation selection rows (plugin 1.0.42; owner-approved Option B)
+// A variable parent shows ONE card with one selection row: a native <select> per asked attribute, then the variation's
+// own stock / price / quantity cells. "Dodaj još jednu varijaciju" appends another independent row. Rows reuse the
+// existing `.dp-qo-line` grid, quantity stepper and added check; markup is built in product-list.js. Dropdowns are
+// disabled (`.is-locked`, set by RowController) while the row's quantity is > 0. Native selects (optionally rendered by Select2, see the block below the row rules).
+// ---------------------------------------------------------------------------
+.dp-quick-order {
+    // Parent price range shown under the availability badge until a variation is chosen
+    .dp-qo-parent-price {
+        margin-top: 4px;
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 20px;
+        color: $dp-color-text-secondary;
+        .woocommerce-Price-amount {
+            font-weight: 700;
+        }
+    }
+
+    .dp-qo-sel-row {
+        align-items: start;
+        padding: 4px 0;
+        .dp-qo-cell--stock,
+        .dp-qo-cell--price,
+        .dp-qo-cell--qty {
+            padding-top: 18px; // aligns with the first select (below its 14px caption + 2px gap)
+        }
+        .dp-qo-cell--check {
+            align-self: start;
+            padding-top: 16px;
+        }
+        .dp-qo-cell--option {
+            position: relative;
+        }
+    }
+
+    .dp-qo-sel {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+    .dp-qo-sel__field {
+        display: block;
+        margin: 0;
+    }
+    .dp-qo-sel__label {
+        display: block;
+        margin-bottom: 2px;
+        font-size: 10px;
+        font-weight: 600;
+        line-height: 14px;
+        letter-spacing: -0.11px;
+        text-transform: uppercase;
+        color: $dp-color-text-tertiary;
+    }
+    .dp-qo-sel__select {
+        display: block;
+        width: 100%;
+        height: 28px;
+        margin: 0;
+        padding: 0 28px 0 8px;
+        border: 1px solid $dp-color-border-primary;
+        border-radius: 8px;
+        background: $dp-color-bg-primary url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%236c727e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 8px center / 12px;
+        font-family: $dp-font-body;
+        font-size: 12px;
+        line-height: 20px;
+        color: $dp-color-text-primary;
+        text-overflow: ellipsis;
+        cursor: pointer;
+        -webkit-appearance: none;
+        appearance: none;
+        &:focus-visible {
+            outline: 2px solid #025788;
+            outline-offset: 1px;
+        }
+        &:disabled {
+            background-color: $dp-color-bg-tertiary;
+            color: $dp-color-text-secondary;
+            cursor: not-allowed;
+            opacity: 1;
+        }
+        option:disabled {
+            color: $dp-color-text-tertiary;
+        }
+    }
+    .dp-qo-sel__hint {
+        margin-top: 4px;
+        font-size: 11px;
+        line-height: 14px;
+        color: $dp-color-text-tertiary;
+        &:empty {
+            display: none;
+        }
+    }
+    .dp-qo-sel-row.has-duplicate .dp-qo-sel__hint {
+        font-weight: 600;
+        color: #c62828; // same red as the row error text (plugin base)
+    }
+    // Explanation of the locked state: assistive technology only (also set as the selects' title by RowController);
+    // a visible multi-line note would crowd the narrow option column.
+    .dp-qo-sel__locked {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
+    }
+    .dp-qo-sel__code:empty {
+        display: none;
+    }
+    .dp-qo-sel__code {
+        margin-top: 4px;
+    }
+    // Remove / reset: sits in the 20px spacer to the right of the option column (desktop)
+    .dp-qo-sel__remove {
+        position: absolute;
+        top: 16px;
+        right: -22px;
+        width: 20px;
+        height: 28px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        font-size: 18px;
+        line-height: 1;
+        color: $dp-color-text-tertiary;
+        cursor: pointer;
+        &:hover {
+            color: $dp-color-text-primary;
+        }
+        &:focus-visible {
+            outline: 2px solid #025788;
+            outline-offset: 1px;
+        }
+        &[hidden] {
+            display: none;
+        }
+    }
+
+    .dp-qo-sel-add-wrap {
+        padding-top: 2px;
+    }
+    .dp-qo-sel-add {
+        margin: 0;
+        padding: 2px 0;
+        border: 0;
+        background: none;
+        font-family: $dp-font-body;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 20px;
+        color: $dp-color-text-secondary;
+        text-decoration: underline;
+        cursor: pointer;
+        &::before {
+            content: '+ ';
+        }
+        &:hover:not(:disabled) {
+            color: $dp-color-text-primary;
+        }
+        &:focus-visible {
+            outline: 2px solid #025788;
+            outline-offset: 2px;
+        }
+        &:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+    }
+}
+
+// Select2 presentation of the variation selects (plugin 1.0.43, Phase C.2): the theme's Select2 (handle
+// `dreampoint-b2b-select2`) wraps `.dp-qo-sel__select` and only renders it, so the box keeps the 28px / 12px native
+// proportions (34px / 16px below 768px, below). `#page` outranks the legacy `#page .select2-container` form-control box
+// (46px, padding 0 16px). Without Select2 the native select rules above apply unchanged.
+#page .dp-quick-order .dp-qo-sel__field .select2-container {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    font-family: $dp-font-body;
+    font-size: 12px;
+    line-height: 20px;
+    letter-spacing: 0;
+    .select2-selection--single {
+        height: 28px;
+        border: 1px solid $dp-color-border-primary;
+        border-radius: 8px;
+        background: $dp-color-bg-primary;
+        outline: 0;
+        &:focus-visible {
+            outline: 2px solid #025788;
+            outline-offset: 1px;
+        }
+    }
+    .select2-selection__rendered {
+        padding: 0 28px 0 8px;
+        font-size: inherit;
+        line-height: 26px; // 28px box minus the 1px borders
+        color: $dp-color-text-primary;
+    }
+    .select2-selection__arrow {
+        top: 0;
+        right: 8px;
+        width: 12px;
+        height: 100%;
+        b {
+            display: none;
+        }
+        &::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            transform: none; // the shared theme arrow (_content.scss) translates its own glyph by -50%
+            background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%236c727e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / 12px 12px;
+        }
+    }
+    &.select2-container--open .select2-selection--single {
+        border-radius: 8px; // Select2 flattens the open edge; the compact box keeps its radius
+    }
+    &.select2-container--disabled .select2-selection--single {
+        background: $dp-color-bg-tertiary;
+        cursor: not-allowed;
+        .select2-selection__rendered {
+            color: $dp-color-text-secondary;
+        }
+    }
+}
+
+// Panel (appended to <body>, outside `.dp-quick-order`): the shared Select2 panel look (_content.scss) applies on this
+// page; only stacking above the sticky header (same as the sort panel) and the full list height are set here.
+.select2-container .select2-dropdown.dp-qo-sel-dropdown {
+    z-index: 10000;
+    min-width: 100%;
+    .select2-results > .select2-results__options {
+        max-height: 280px;
+    }
+}
+
+// Responsive refinement (2026-12-08): from 768px to 1199px the list wrap is only ~690px wide (container 720 / 960 minus the
+// filter column) while the table needs 800px, so the list scrolled horizontally. In this range the availability cell leaves
+// its own column and sits in the SAME grid, first column, second row, i.e. under the option cell (grid placement only: no
+// markup, JS or stock logic change, so every dynamic update still writes into `.dp-qo-cell--stock`); the header drops
+// "Stanje". Required width 250 (product) + 28 + 360 (lines) + 18 = 656px. At 1200px+ the standalone column fits and is kept;
+// below 768px the stacked mobile layout applies.
+@media (min-width: 768px) and (max-width: 1199.98px) {
+    .dp-quick-order {
+        .dp-qo-table {
+            --qo-line-cols: minmax(110px, 1fr) 64px 98px 24px; // option | price | quantity | added check
+            min-width: 0;
+        }
+        .dp-qo-thead,
+        .dp-qo-card {
+            grid-template-columns: var(--qo-product-w) minmax(360px, 1fr);
+        }
+        .dp-qo-thead__cols > span:nth-child(2) {
+            display: none;
+        }
+        .dp-qo-line {
+            .dp-qo-cell--option,
+            .dp-qo-cell--price,
+            .dp-qo-cell--qty,
+            .dp-qo-cell--check {
+                grid-row: 1;
+            }
+            .dp-qo-cell--stock {
+                grid-column: 1;
+                grid-row: 2;
+                margin-right: 0;
+                padding-top: 0;
+            }
+        }
+    }
+}
+
+@media (max-width: 767.98px) {
+    #page .dp-quick-order .dp-qo-sel__field .select2-container {
+        font-size: 16px; // 16px: smaller control text makes iOS Safari zoom the page on focus
+        .select2-selection--single {
+            height: 34px; // compact: below the 40px quantity control, still a comfortable touch target
+        }
+        .select2-selection__rendered {
+            line-height: 32px;
+        }
+    }
+    .select2-container .select2-dropdown.dp-qo-sel-dropdown .select2-results__option {
+        font-size: 16px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .dp-quick-order {
+        .dp-qo-sel-row {
+            .dp-qo-cell--stock,
+            .dp-qo-cell--price,
+            .dp-qo-cell--qty,
+            .dp-qo-cell--check {
+                padding-top: 0;
+            }
+            // the generic column caption would repeat what each select's own label already says
+            .dp-qo-cell--option[data-label]::before {
+                display: none;
+            }
+        }
+        .dp-qo-sel {
+            padding-right: 44px; // room for the remove control
+        }
+        .dp-qo-sel__select {
+            height: 34px; // compact: below the 40px quantity control, still a comfortable touch target
+            padding-block: 0;
+            line-height: 1.25;
+            font-size: 16px; // keep 16px: smaller control text makes iOS Safari zoom the page on focus
+        }
+        .dp-qo-sel__remove {
+            top: 16px;
+            right: 0;
+            width: 34px;
+            height: 34px;
+            font-size: 20px;
+        }
+        .dp-qo-sel-add {
+            min-height: 44px;
+            padding: 10px 0;
+            font-size: 14px;
+        }
+    }
+}

@@ -581,7 +581,7 @@ Canonical record: `operational/apros-client-meeting-consolidation-2026-12-09.md`
 
 | Block | Item | Hours |
 |---|---|---|
-| A. Business requirements (33 h) | CUSTOM OFFER (replaces the earlier 5 h estimate, not additional to it) | 26 |
+| A. Business requirements (33 h) | CUSTOM OFFER (replaces the earlier 5 h estimate, not additional to it) - **TECHNICAL IMPLEMENTATION CLOSED 2026-12-10** (agreed allocation, not measured time; owner visual acceptance APPROVED; actual customer assignments remain a migration dependency, see ADR-065) | 26 (done) |
 | | Shipping business rules | 6 |
 | | Reservation 60 -> 120 min | 1 |
 | B. APROS/ERP corrections (9-11 h) | ERP unit price and discount export correction | 5 |
@@ -593,7 +593,7 @@ Canonical record: `operational/apros-client-meeting-consolidation-2026-12-09.md`
 
 **Without finalized estimates (preserved, not invented, not automatically large tasks; scoped proportionately at the relevant integration stage):** A2-B (ambiguous ERP responses, duplicate handling, reconciliation); VAT treatment vs APROS partner legal forms; A11 (final payment and shipping identifier verification); G2 (final ERP documentation).
 
-**Remaining gross technical estimate: 62-64 working hours (about eight full days).** Excludes the unestimated items; may contain limited overlap; not a commercial offer; not a guaranteed GO LIVE date; depends on client and APROS prerequisites; DreamPoint remains the sole channel for APROS/ZGData communication (December 9 meeting conclusions unchanged).
+**Remaining gross technical estimate after CUSTOM OFFER closure (2026-12-10): 36-38 working hours (62-64 h minus the 26 h CUSTOM OFFER allocation; next planned task = shipping rules, 6 h, not started).** Earlier figure for reference: 62-64 working hours (about eight full days). Excludes the unestimated items; may contain limited overlap; not a commercial offer; not a guaranteed GO LIVE date; depends on client and APROS prerequisites; DreamPoint remains the sole channel for APROS/ZGData communication (December 9 meeting conclusions unchanged).
 
 **Agreed execution sequence:** 1 N-WBW2 closure (done) -> 2 CUSTOM OFFER -> 3 shipping business rules + reservation duration -> 4 remaining APROS/ERP corrections in the authorized test environment -> 5 controlled preparation and transition to the APROS production database -> 6 X4 completion and X3 partner migration -> 7 G6 final integrated verification -> 8 G7 final GO LIVE preparation -> 9 explicit owner GO LIVE authorization. **Next session starts with CUSTOM OFFER scope confirmation and implementation authorization, not another project-wide audit.** Nothing was started on 2026-12-09 after the closure.
 

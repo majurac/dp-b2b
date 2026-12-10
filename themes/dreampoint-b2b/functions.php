@@ -180,6 +180,7 @@ if ( class_exists( 'WooCommerce' ) ) {
     require get_template_directory() . '/inc/wbw-brand-filter-compat.php';
     require get_template_directory() . '/inc/wbw-category-children-compat.php';
     require get_template_directory() . '/inc/wbw-effective-price-compat.php';
+    require get_template_directory() . '/inc/shipping-rules.php';
     require get_template_directory() . '/inc/rsp-compat.php';
     require get_template_directory() . '/inc/rsp-countdown.php';
     require get_template_directory() . '/inc/contact-form.php';

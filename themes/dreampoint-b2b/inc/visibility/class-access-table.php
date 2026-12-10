@@ -24,6 +24,8 @@ class Dreampoint_B2B_Access_Table {
 	private const DB_VERSION  = '1.0';
 	private const VERSION_KEY = 'dp_access_table_version';
 
+	public const COLOUR_RULES_META = 'dp_offer_colours';
+
 	// -------------------------------------------------------------------------
 	// Installation
 	// -------------------------------------------------------------------------
@@ -95,7 +97,65 @@ class Dreampoint_B2B_Access_Table {
 	public function remove_all_for_user( int $user_id ): void {
 		global $wpdb;
 		$wpdb->delete( self::get_name(), [ 'user_id' => $user_id ], [ '%d' ] );
+		delete_user_meta( $user_id, self::COLOUR_RULES_META );
 		do_action( 'dp_access_table_changed', $user_id );
+	}
+
+	// -------------------------------------------------------------------------
+	// CUSTOM OFFER colour rules (variation granularity)
+	//
+	// A parent row in the table grants the parent. An optional colour rule narrows it to the listed
+	// pa_boja colours: every variation of an unlisted colour is hidden. No rule = all colours
+	// (today's behaviour). Stored as user meta, parent ID => colour term slugs; no extra table.
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Fail-closed reader: a rule that is present but empty or unreadable means "no colour authorised"
+	 * (never "all colours"); only the ABSENCE of a rule for a granted parent means the whole parent.
+	 * Whole-meta corruption (not an array) returns the sentinel [ 0 => [] ] = deny every offer product.
+	 *
+	 * @return array<int, string[]> parent product ID => allowed pa_boja slugs (possibly empty = none).
+	 */
+	public static function get_colour_rules( int $user_id ): array {
+		$raw = get_user_meta( $user_id, self::COLOUR_RULES_META, true );
+		if ( '' === $raw || [] === $raw ) {
+			return [];
+		}
+		if ( ! is_array( $raw ) ) {
+			return [ 0 => [] ];
+		}
+		$rules = [];
+		foreach ( $raw as $parent_id => $slugs ) {
+			$slugs = array_values( array_unique( array_filter( array_map( 'sanitize_title', is_array( $slugs ) ? $slugs : [] ) ) ) );
+			$rules[ (int) $parent_id ] = $slugs;
+		}
+		return isset( $rules[0] ) || ! $rules ? [ 0 => [] ] : $rules;
+	}
+
+	/** Sets the colour rule of one parent product for a user. An empty list authorises NO colour (fail-closed). */
+	public static function set_colour_rule( int $user_id, int $parent_id, array $colour_slugs ): void {
+		$rules = self::get_colour_rules( $user_id );
+		unset( $rules[0] );
+		$rules[ $parent_id ] = array_values( array_unique( array_filter( array_map( 'sanitize_title', $colour_slugs ) ) ) );
+		self::store_colour_rules( $user_id, $rules );
+	}
+
+	/** Removes the colour rule of one parent: the granted parent then means ALL its colours (explicit full grant). */
+	public static function clear_colour_rule( int $user_id, int $parent_id ): void {
+		$rules = self::get_colour_rules( $user_id );
+		unset( $rules[0], $rules[ $parent_id ] );
+		self::store_colour_rules( $user_id, $rules );
+	}
+
+	private static function store_colour_rules( int $user_id, array $rules ): void {
+		if ( $rules ) {
+			update_user_meta( $user_id, self::COLOUR_RULES_META, $rules );
+		} else {
+			delete_user_meta( $user_id, self::COLOUR_RULES_META );
+		}
+		// Same invalidation path as an access-row change: new override version + drop the request cache.
+		do_action( 'dp_access_table_changed', $user_id );
+		dreampoint_b2b_visibility_engine()->invalidate_user( $user_id );
 	}
 
 	/**

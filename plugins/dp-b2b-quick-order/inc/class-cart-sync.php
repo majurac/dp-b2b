@@ -205,9 +205,10 @@ class DP_Quick_Order_Cart_Sync {
 		// they can no longer buy. Any positive quantity (new line OR increase of an existing line) needs
 		// access: an existing line is preserved, but it must not be grown. Uses a WP filter contract so the
 		// plugin stays decoupled from theme classes; falls back to true (allow) if no filter is attached.
-		// $product_id is the verified parent of the unit (resolve_unit), so a variation is judged by its
-		// real parent. Same external code as a nonexistent product — no existence oracle.
-		if ( $quantity > 0 && ! (bool) apply_filters( 'dp_b2b_product_accessible', true, $product_id, get_current_user_id() ) ) {
+		// The decision is made for the unit itself: a variation is judged by its parent AND its own CUSTOM OFFER
+		// colour rule (an authorised parent does not authorise its hidden variations). $variation_id belongs to
+		// the verified parent (resolve_unit). Same external code as a nonexistent product — no existence oracle.
+		if ( $quantity > 0 && ! (bool) apply_filters( 'dp_b2b_product_accessible', true, $variation_id ?: $product_id, get_current_user_id() ) ) {
 			return $this->fail( $base, self::ERR_PRODUCT_UNAVAILABLE );
 		}
 

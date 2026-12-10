@@ -323,7 +323,8 @@ class DP_Quick_Order_Import_Validator {
 
 		foreach ( $candidates as $key => $units ) {
 			foreach ( $units as $unit_id => $meta ) {
-				$access_id = 'product_variation' === $meta['type'] ? $meta['parent'] : $unit_id;
+				// The unit itself: a variation is judged by its parent AND its CUSTOM OFFER colour rule.
+				$access_id = $unit_id;
 				if ( ! isset( $decisions[ $access_id ] ) ) {
 					$decisions[ $access_id ] = (bool) apply_filters( 'dp_b2b_product_accessible', true, $access_id, $user_id );
 				}

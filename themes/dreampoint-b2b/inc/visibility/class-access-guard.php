@@ -19,6 +19,7 @@ class Dreampoint_B2B_Access_Guard {
 	public function register_hooks(): void {
 		add_action( 'template_redirect', [ $this, 'guard_single_product' ] );
 		add_filter( 'woocommerce_rest_prepare_product_object', [ $this, 'scrub_rest_response' ], 10, 3 );
+		add_filter( 'woocommerce_rest_prepare_product_variation_object', [ $this, 'scrub_rest_response' ], 10, 3 );
 		add_filter( 'rest_request_after_callbacks',           [ $this, 'guard_rest_product_item' ], 10, 3 );
 
 		// Quick Order integration contracts — loosely coupled via WP filters.
@@ -106,10 +107,10 @@ class Dreampoint_B2B_Access_Guard {
 			return $response;
 		}
 
-		$item_id   = (int) $data['id'];
-		$parent_id = (int) wp_get_post_parent_id( $item_id ); // 0 for a parent product, parent ID for a variation.
+		$item_id = (int) $data['id'];
 
-		if ( (bool) apply_filters( 'dp_b2b_product_accessible', true, $parent_id ?: $item_id, get_current_user_id() ) ) {
+		// The item itself (a variation is judged by its parent AND its colour rule).
+		if ( (bool) apply_filters( 'dp_b2b_product_accessible', true, $item_id, get_current_user_id() ) ) {
 			return $response;
 		}
 
@@ -175,7 +176,138 @@ class Dreampoint_B2B_Access_Guard {
 		return ! empty( get_user_meta( $user_id, 'dp_bucket_id', true ) );
 	}
 
+	/**
+	 * Canonical visibility of a product OR a variation for a user.
+	 *
+	 * Parent decision = bucket logic (unchanged). On top, a custom_offer colour rule (A14 / CUSTOM OFFER)
+	 * narrows a granted parent to its authorised colours: a variation is visible only for an allowed
+	 * colour, a parent only while at least one of its variations is still authorised.
+	 */
 	public function is_product_visible( int $product_id, int $user_id ): bool {
+		$is_variation = 'product_variation' === get_post_type( $product_id );
+		$parent_id    = $is_variation ? (int) wp_get_post_parent_id( $product_id ) : $product_id;
+
+		if ( ! $this->is_parent_level_visible( $parent_id, $user_id ) ) {
+			return false;
+		}
+
+		$rules = $this->engine->get_context( $user_id )->variation_rules;
+		if ( ! $rules ) {
+			return true;
+		}
+		if ( isset( $rules[0] ) ) {
+			return false; // Unreadable rule store: fail closed.
+		}
+
+		if ( $is_variation ) {
+			return ! isset( $rules[ $parent_id ] )
+				|| in_array( (string) get_post_meta( $product_id, 'attribute_pa_boja', true ), $rules[ $parent_id ], true );
+		}
+
+		return ! isset( $rules[ $parent_id ] ) || ! empty( $this->get_visible_variation_ids( $parent_id, $user_id ) );
+	}
+
+	/**
+	 * Published variations of a parent that the user may see (all of them unless a colour rule applies).
+	 * Empty when the parent itself is not visible. A variation without a colour value never matches a rule.
+	 *
+	 * @return int[]
+	 */
+	public function get_visible_variation_ids( int $parent_id, int $user_id ): array {
+		if ( ! $this->is_parent_level_visible( $parent_id, $user_id ) ) {
+			return [];
+		}
+
+		$ids = array_map( 'intval', get_posts( [
+			'post_type'        => 'product_variation',
+			'post_parent'      => $parent_id,
+			'post_status'      => 'publish',
+			'numberposts'      => -1,
+			'fields'           => 'ids',
+			'suppress_filters' => true, 'dp_skip_visibility' => 1, // internal: never re-enter the visibility filters
+		] ) );
+
+		$rules = $this->engine->get_context( $user_id )->variation_rules;
+		if ( isset( $rules[0] ) ) {
+			return [];
+		}
+		$allowed = $rules[ $parent_id ] ?? null;
+		if ( null === $allowed ) {
+			return $ids;
+		}
+
+		return array_values( array_filter( $ids, static fn ( int $id ): bool =>
+			in_array( (string) get_post_meta( $id, 'attribute_pa_boja', true ), $allowed, true ) ) );
+	}
+
+	/**
+	 * Variation IDs hidden from a custom_offer user by a colour rule (published variations of rule parents
+	 * whose colour is not authorised). Empty for everyone else. Memoised per request and rule set.
+	 *
+	 * @return int[]
+	 */
+	public function get_hidden_variation_ids( int $user_id ): array {
+		return $this->offer_sets( $user_id )['hidden'];
+	}
+
+	/**
+	 * Granted rule parents left with no authorised variation (excluded from listings),.
+	 *
+	 * @return int[]
+	 */
+	public function get_dead_parent_ids( int $user_id ): array {
+		return $this->offer_sets( $user_id )['dead'];
+	}
+
+	/**
+	 * Rule parents that still have authorised variations but none in stock (the shared parent stock status
+	 * may say "in stock" because of a hidden variation).
+	 *
+	 * @return int[]
+	 */
+	public function get_unstocked_parent_ids( int $user_id ): array {
+		return $this->offer_sets( $user_id )['unstocked'];
+	}
+
+	/** True when the user's rule store is unreadable (deny every offer product). */
+	public function offer_rules_unreadable( int $user_id ): bool {
+		return isset( $this->engine->get_context( $user_id )->variation_rules[0] );
+	}
+
+	/** @return array{hidden:int[],dead:int[],unstocked:int[]} */
+	private function offer_sets( int $user_id ): array {
+		static $memo = [];
+		$rules = $this->engine->get_context( $user_id )->variation_rules;
+		$key   = $user_id . '|' . md5( wp_json_encode( $rules ) );
+		if ( isset( $memo[ $key ] ) ) {
+			return $memo[ $key ];
+		}
+
+		$sets = [ 'hidden' => [], 'dead' => [], 'unstocked' => [] ];
+		foreach ( array_keys( $rules ) as $parent_id ) {
+			if ( $parent_id <= 0 ) {
+				continue;
+			}
+			$all = array_map( 'intval', get_posts( [
+				'post_type' => 'product_variation', 'post_parent' => $parent_id, 'post_status' => 'publish',
+				'numberposts' => -1, 'fields' => 'ids', 'suppress_filters' => true, 'dp_skip_visibility' => 1, // internal: never re-enter the visibility filters
+			] ) );
+			$visible = $this->get_visible_variation_ids( $parent_id, $user_id );
+			$sets['hidden'] = array_merge( $sets['hidden'], array_diff( $all, $visible ) );
+			if ( ! $visible ) {
+				$sets['dead'][] = $parent_id;
+				continue;
+			}
+			$in_stock = array_filter( $visible, static fn ( int $id ): bool => 'outofstock' !== get_post_meta( $id, '_stock_status', true ) );
+			if ( ! $in_stock ) {
+				$sets['unstocked'][] = $parent_id;
+			}
+		}
+		return $memo[ $key ] = $sets;
+	}
+
+	/** Bucket-level decision (parent granularity; a variation inherits its parent). */
+	private function is_parent_level_visible( int $product_id, int $user_id ): bool {
 		$context = $this->engine->get_context( $user_id );
 
 		if ( $context->is_full_access() ) {

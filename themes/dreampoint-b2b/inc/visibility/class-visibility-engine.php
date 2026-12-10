@@ -26,7 +26,7 @@ class Dreampoint_B2B_Visibility_Engine {
 	 * schema have uninitialised readonly properties and would throw on access.
 	 * (v2 = A14 brand-scoped buckets, `scope_brand_id`.)
 	 */
-	private const CONTEXT_CACHE_SCHEMA = 'v2';
+	private const CONTEXT_CACHE_SCHEMA = 'v3';
 
 	// -------------------------------------------------------------------------
 	// Public API
@@ -37,6 +37,13 @@ class Dreampoint_B2B_Visibility_Engine {
 		// Checked BEFORE any cache read and returned without caching, so a pending result can never
 		// be stored under (or served from) an approved user's cache entry. Anonymous (0) is untouched.
 		if ( $user_id > 0 && ! dreampoint_b2b_user_is_activated( $user_id ) ) {
+			return Dreampoint_B2B_Visibility_Context::no_access();
+		}
+
+		// Before wp_loaded the product_brand taxonomy and the ACF field definitions are not registered yet, so a bucket would
+		// resolve to no_access and that wrong answer would stay cached for the whole request (CUSTOM OFFER hooks can run early).
+		// Fail closed for this early call, but never cache it.
+		if ( $user_id > 0 && ! did_action( 'wp_loaded' ) ) {
 			return Dreampoint_B2B_Visibility_Context::no_access();
 		}
 
@@ -73,6 +80,10 @@ class Dreampoint_B2B_Visibility_Engine {
 	}
 
 	public function get_bucket_context( int $bucket_id ): Dreampoint_B2B_Bucket_Context {
+		if ( ! did_action( 'wp_loaded' ) ) {
+			return new Dreampoint_B2B_Bucket_Context( Dreampoint_B2B_Visibility_Context::ACCESS_NONE ); // Early call: not cached (see get_context).
+		}
+
 		if ( isset( self::$bucket_cache[ $bucket_id ] ) ) {
 			return self::$bucket_cache[ $bucket_id ];
 		}
@@ -326,7 +337,9 @@ class Dreampoint_B2B_Visibility_Engine {
 			$bucket->explicit_exclude_ids,
 			$override_add,
 			$override_remove,
-			[],
+			Dreampoint_B2B_Visibility_Context::ACCESS_OFFER === $bucket->access_type
+				? Dreampoint_B2B_Access_Table::get_colour_rules( $user_id )
+				: [],
 			$bucket->scope_brand_id,
 		);
 	}

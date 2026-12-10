@@ -27,7 +27,7 @@ class Dreampoint_B2B_Visibility_Context {
 		public readonly array  $explicit_exclude_ids = [],
 		public readonly array  $override_add         = [],
 		public readonly array  $override_remove      = [],
-		/** Reserved for V2 variation-level filtering — always [] in V1. */
+		/** custom_offer colour rules: parent product ID => allowed pa_boja term slugs (absent parent = all colours). */
 		public readonly array  $variation_rules      = [],
 		/** product_brand term ID the bucket's assortment rules are scoped to (0 = unscoped). */
 		public readonly int    $scope_brand_id       = 0,

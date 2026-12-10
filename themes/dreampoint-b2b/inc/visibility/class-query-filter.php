@@ -130,7 +130,7 @@ class Dreampoint_B2B_Query_Filter {
 		if ( $context->is_scoped() ) {
 			$scoped            = $this->build_scoped_clauses( $context, get_current_user_id() );
 			$clauses['join']  .= $scoped['join'];
-			$clauses['where'] .= $scoped['where'];
+			$clauses['where'] .= $scoped['where'] . $this->offer_exclusion_where( $context, get_current_user_id() );
 			return $clauses;
 		}
 
@@ -142,7 +142,7 @@ class Dreampoint_B2B_Query_Filter {
 			$clauses['where'] .= $wpdb->prepare(
 				" AND dp_pa.user_id = %d AND dp_pa.access = 'allow'",
 				$user_id
-			);
+			) . $this->offer_exclusion_where( $context, $user_id );
 			return $clauses;
 		}
 
@@ -151,6 +151,24 @@ class Dreampoint_B2B_Query_Filter {
 		}
 
 		return $clauses;
+	}
+
+	/**
+	 * CUSTOM OFFER colour rules (variation granularity): a granted parent whose authorised colours match no
+	 * variation is excluded here, before pagination and counts; an unreadable rule store blocks everything.
+	 * Evaluated in PHP from the (small) per-user rule set, so the listing SQL gets one NOT IN, no extra join.
+	 */
+	private function offer_exclusion_where( Dreampoint_B2B_Visibility_Context $ctx, int $user_id ): string {
+		if ( ! $ctx->is_custom_offer() || ! $ctx->variation_rules ) {
+			return '';
+		}
+		global $wpdb;
+		$guard = dreampoint_b2b_access_guard();
+		if ( $guard->offer_rules_unreadable( $user_id ) ) {
+			return ' AND 1=0';
+		}
+		$dead = $guard->get_dead_parent_ids( $user_id );
+		return $dead ? " AND {$wpdb->posts}.ID NOT IN (" . implode( ',', array_map( 'intval', $dead ) ) . ')' : '';
 	}
 
 	/**
@@ -553,6 +571,17 @@ class Dreampoint_B2B_Query_Filter {
 
 		// post_parent 0 never matches a variation → empty result when no parent is visible.
 		$query->set( 'post_parent__in', $allowed ?: [ 0 ] );
+
+		// CUSTOM OFFER: variations of unauthorised colours of an otherwise visible parent.
+		$user_id = get_current_user_id();
+		if ( $this->engine->get_context( $user_id )->variation_rules ) {
+			$guard = dreampoint_b2b_access_guard();
+			if ( $guard->offer_rules_unreadable( $user_id ) ) {
+				$query->set( 'post_parent__in', [ 0 ] );
+			} elseif ( $hidden = $guard->get_hidden_variation_ids( $user_id ) ) {
+				$query->set( 'dp_offer_exclude', array_unique( array_merge( (array) $query->get( 'dp_offer_exclude' ), $hidden ) ) );
+			}
+		}
 	}
 
 	private function should_filter( WP_Query $query ): bool {

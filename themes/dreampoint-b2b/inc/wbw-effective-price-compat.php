@@ -66,24 +66,30 @@ defined( 'ABSPATH' ) || exit;
  * @return array{partner:int,country:string}|null
  */
 function dreampoint_b2b_wbw_ep_context(): ?array {
-	if ( ! function_exists( 'apros_get_current_partner_code' ) || ! function_exists( 'apros_get_current_country_code' ) || ! function_exists( 'apros_get_partner_discount_map' ) ) {
-		return null;
-	}
 	if ( is_admin() && ! wp_doing_ajax() ) {
 		return null;
 	}
-	$partner = (int) apros_get_current_partner_code();
-	if ( $partner <= 0 ) {
-		return null;
+	// CUSTOM OFFER colour rules (variation granularity): hidden variations are never a price unit, with or without an APROS context.
+	$hidden = function_exists( 'dreampoint_b2b_access_guard' ) ? dreampoint_b2b_access_guard()->get_hidden_variation_ids( get_current_user_id() ) : array();
+
+	$partner = 0;
+	$country = '';
+	if ( function_exists( 'apros_get_current_partner_code' ) && function_exists( 'apros_get_current_country_code' ) && function_exists( 'apros_get_partner_discount_map' ) ) {
+		$partner = (int) apros_get_current_partner_code();
+		$country = $partner > 0 ? (string) apros_get_current_country_code() : '';
+		// Neither a country price list nor a brand discount: effective price == stored price.
+		if ( $partner > 0 && '' === $country && ! apros_get_partner_discount_map( $partner ) ) {
+			$partner = 0;
+		}
 	}
-	$country = (string) apros_get_current_country_code();
-	// Neither a country price list nor a brand discount: effective price == stored price, nothing to rewrite.
-	if ( '' === $country && ! apros_get_partner_discount_map( $partner ) ) {
+	// Nothing to rewrite: no APROS price context and no hidden variations.
+	if ( $partner <= 0 && ! $hidden ) {
 		return null;
 	}
 	return array(
 		'partner' => $partner,
 		'country' => $country,
+		'hidden'  => array_fill_keys( array_map( 'intval', $hidden ), true ),
 	);
 }
 
@@ -99,7 +105,7 @@ function dreampoint_b2b_wbw_ep_context(): ?array {
  * @return array{units:array<int,float[]>,min:array<int,float>,max:array<int,float>}
  */
 function dreampoint_b2b_wbw_ep_prices( array $ctx ): array {
-	$key = $ctx['partner'] . '|' . $ctx['country'];
+	$key = $ctx['partner'] . '|' . $ctx['country'] . '|' . md5( implode( ',', array_keys( $ctx['hidden'] ) ) );
 	if ( isset( $GLOBALS['dreampoint_b2b_wbw_ep_prices'][ $key ] ) ) {
 		return $GLOBALS['dreampoint_b2b_wbw_ep_prices'][ $key ];
 	}
@@ -112,6 +118,9 @@ function dreampoint_b2b_wbw_ep_prices( array $ctx ): array {
 		. " OR (u.post_type = 'product' AND NOT EXISTS (SELECT 1 FROM {$posts} c WHERE c.post_parent = u.ID AND c.post_type = 'product_variation' AND c.post_status = 'publish')))",
 		ARRAY_N
 	);
+	if ( $ctx['hidden'] ) { // CUSTOM OFFER: unauthorised variations are not price units.
+		$unit_rows = array_values( array_filter( $unit_rows, static fn ( $r ) => ! isset( $ctx['hidden'][ (int) $r[0] ] ) ) );
+	}
 	$want = array();
 	foreach ( $unit_rows as $r ) {
 		$want[ (int) $r[0] ] = true;
@@ -146,7 +155,7 @@ function dreampoint_b2b_wbw_ep_prices( array $ctx ): array {
 		}
 		unset( $crows );
 	}
-	$discounts = apros_get_partner_discount_map( (int) $ctx['partner'] ); // brand id => percent (resolver's own map).
+	$discounts = $ctx['partner'] > 0 ? apros_get_partner_discount_map( (int) $ctx['partner'] ) : array(); // brand id => percent (resolver's own map).
 	$dec       = max( 0, (int) wc_get_price_decimals() );
 	$erp       = static function ( int $id ) use ( $mv ): int {
 		return (int) $mv( $id, '_erp_id' ) ?: (int) $mv( $id, '_ARTICLE_ID' );

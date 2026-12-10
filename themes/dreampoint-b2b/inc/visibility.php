@@ -30,10 +30,20 @@ function dreampoint_b2b_visibility_engine(): Dreampoint_B2B_Visibility_Engine {
 	return $instance;
 }
 
+/** Shared Access_Guard instance: the single visibility predicate (products and CUSTOM OFFER variations). */
+function dreampoint_b2b_access_guard(): Dreampoint_B2B_Access_Guard {
+	static $instance;
+	$instance ??= new Dreampoint_B2B_Access_Guard( dreampoint_b2b_visibility_engine() );
+	return $instance;
+}
+
 // Wire up hooks.
 ( new Dreampoint_B2B_Bucket_CPT() )->register_hooks();
 ( new Dreampoint_B2B_Query_Filter( dreampoint_b2b_visibility_engine() ) )->register_hooks();
-( new Dreampoint_B2B_Access_Guard( dreampoint_b2b_visibility_engine() ) )->register_hooks();
+dreampoint_b2b_access_guard()->register_hooks();
+require __DIR__ . '/visibility/class-offer-surfaces.php';
+require __DIR__ . '/visibility/class-offer-set-applier.php';
+( new Dreampoint_B2B_Offer_Surfaces( dreampoint_b2b_access_guard() ) )->register_hooks();
 
 // Ensure custom table exists. install() is a no-op after first run (option guard).
 add_action( 'after_switch_theme', [ 'Dreampoint_B2B_Access_Table', 'install' ] );

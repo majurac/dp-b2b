@@ -135,7 +135,8 @@ function dreampoint_b2b_cart_guard_product_eligible( int $id ): bool {
     if ( $parent_id <= 0 ) {
         return true;
     }
-    return (bool) apply_filters( 'dp_b2b_product_accessible', false, $parent_id, get_current_user_id() );
+    // Odluka se donosi za stvarni ID (varijacija ili proizvod): CUSTOM OFFER pravila boja vrijede na razini varijacije.
+    return (bool) apply_filters( 'dp_b2b_product_accessible', false, $id, get_current_user_id() );
 }
 
 /**
@@ -153,13 +154,14 @@ function dreampoint_b2b_cart_guard_ineligible_items(): array {
     $checked    = [];
 
     foreach ( WC()->cart->get_cart() as $item ) {
-        $parent_id = dreampoint_b2b_cart_guard_parent_id( (int) ( $item['product_id'] ?? 0 ) );
-        if ( $parent_id <= 0 || isset( $checked[ $parent_id ] ) ) {
+        $target    = (int) ( $item['variation_id'] ?? 0 ) ?: (int) ( $item['product_id'] ?? 0 );
+        $parent_id = dreampoint_b2b_cart_guard_parent_id( $target );
+        if ( $parent_id <= 0 || isset( $checked[ $target ] ) ) {
             continue;
         }
-        $checked[ $parent_id ] = true;
+        $checked[ $target ] = true;
 
-        if ( ! dreampoint_b2b_cart_guard_product_eligible( $parent_id ) ) {
+        if ( ! dreampoint_b2b_cart_guard_product_eligible( $target ) ) {
             $ineligible[ $parent_id ] = get_the_title( $parent_id );
         }
     }
@@ -227,7 +229,7 @@ function dreampoint_b2b_cart_guard_add_quantity( $quantity, $product_id = 0, $va
     if ( null !== dreampoint_b2b_cart_guard_block_reason() ) {
         return 0;
     }
-    if ( ! dreampoint_b2b_cart_guard_product_eligible( (int) $product_id ) ) {
+    if ( ! dreampoint_b2b_cart_guard_product_eligible( (int) $variation_id ?: (int) $product_id ) ) {
         return 0;
     }
     return $quantity;
@@ -257,7 +259,7 @@ function dreampoint_b2b_cart_guard_update_validation( $passed, $cart_item_key = 
     // Postojeća linija koja više nije dopuštena (promjena bucketa): smanjenje, isto i uklanjanje ostaju
     // dopušteni, povećanje količine se odbija (linija se ne mijenja ni ne briše).
     if ( $passed && is_array( $values ) && (float) $quantity > (float) ( $values['quantity'] ?? 0 )
-        && ! dreampoint_b2b_cart_guard_product_eligible( (int) ( $values['product_id'] ?? 0 ) ) ) {
+        && ! dreampoint_b2b_cart_guard_product_eligible( (int) ( $values['variation_id'] ?? 0 ) ?: (int) ( $values['product_id'] ?? 0 ) ) ) {
         dreampoint_b2b_cart_guard_add_notice(
             dreampoint_b2b_cart_guard_ineligible_message( get_the_title( dreampoint_b2b_cart_guard_parent_id( (int) $values['product_id'] ) ) )
         );
@@ -286,7 +288,7 @@ function dreampoint_b2b_cart_guard_store_api_quantity( $valid, $quantity, $produ
         return $valid;
     }
 
-    $product_id = (int) ( $cart_item['product_id'] ?? 0 );
+    $product_id = (int) ( $cart_item['variation_id'] ?? 0 ) ?: (int) ( $cart_item['product_id'] ?? 0 );
     if ( $product_id <= 0 || dreampoint_b2b_cart_guard_product_eligible( $product_id ) ) {
         return $valid;
     }
